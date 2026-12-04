@@ -1,3 +1,5 @@
+import { CanvasScope, DeviceFrame, readCanvasSettings, writeCanvasSettings } from './StudioCanvasControls.jsx';
+import { normalizeScope, requestedPage, reviseSitePage, scopePlan, siteRoutes } from './site-pages.mjs';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { retrieve } from './retrieve.mjs';
@@ -8,8 +10,8 @@ import Archive from './Archive.jsx';
 import ProjectTools from './ProjectTools.jsx';
 import Review from './Review.jsx';
 import Voice from './Voice.jsx';
-import { importFiles, saveReferences } from './vault.mjs';
-import { compileArtifact, planBuild, verifyArtifact } from './compiler.mjs';
+import { importFiles, resolveReferenceVisual, saveReferences } from './vault.mjs';
+import { compileArtifact, planBuild, verifyArtifact, withComposition } from './compiler.mjs';
 import { currentArtifact, projectController } from './project.mjs';
 import { loadProject, saveProject } from './store.mjs';
 import { inspectPreview } from './check-preview.mjs';
@@ -20,10 +22,30 @@ import './studio.css';
 const ElevenAgent = React.lazy(() => import('./ElevenAgent.jsx'));
 
 async function makePlan(options, key, useModel) {
-  if (!useModel) return { ...planBuild(options), planningMode: 'local' };
-  const {brief, refs, previous, direction, signal} = options;
+  const {brief, refs, direction, signal, pinned = []} = options;
+  const scope = normalizeScope(options.scope);
+  const scopedEdit = reviseSitePage(options.previous, brief, direction, scope);
+  if (scopedEdit) return { ...scopedEdit, planningMode:'local', ...(options.guide ? {guide:options.guide} : {}) };
+  const previous = options.previous?.siteHomeDirection
+    ? {...options.previous, direction:options.previous.siteHomeDirection, siteHomeDirection:undefined, pageTitle:undefined}
+    : options.previous;
+  const visualRefs = refs.map(ref => ({ ...ref, pinned: pinned.includes(ref.id) }));
+  // Older snapshots and assets beyond the import budget are sampled only if considered for this brief.
+  const traitCandidates = visualRefs.filter(ref => !ref.visual && ref.images?.length);
+  const shortlist = [...traitCandidates.filter(ref => ref.pinned), ...traitCandidates.filter(ref => !ref.pinned)].slice(0, 8);
+  for (const ref of shortlist) {
+    signal?.throwIfAborted();
+    const visual = await resolveReferenceVisual(ref);
+    if (visual) ref.visual = visual;
+  }
+  signal?.throwIfAborted();
+  if (!useModel || options.guide) return scopePlan({
+    ...planBuild({...options, previous, refs:visualRefs}), planningMode:'local',
+    ...(options.guide ? {guide:options.guide} : {})
+  },scope,previous);
   const references = refs.map(({id,title,tags,observation,adaptation}) => ({id,title,tags,observation,adaptation}));
-  return studioRequest(key, '/studio-plan', {brief, references, previous, direction, runId:options.runId}, signal);
+  const plan = await studioRequest(key, '/studio-plan', {brief, references, previous, direction, pageCount:scope.pageCount, runId:options.runId}, signal);
+  return scopePlan(withComposition(plan,visualRefs,previous),scope,previous);
 }
 
 
@@ -72,7 +94,11 @@ function Studio({ initial }) {
   const selectionChange = useRef(0);
   const [problem, setProblem] = useState('');
   const [studyView, setStudyView] = useState('Compare');
-  const [narrow, setNarrow] = useState(false);
+  const [canvas, setCanvas] = useState(readCanvasSettings);
+  const canvasRef = useRef(canvas);
+  canvasRef.current = canvas;
+  const setCanvasOptions = update => setCanvas(p => normalizeScope({...p,...update}));
+  useEffect(() => { writeCanvasSettings(canvas); }, [canvas]);
   const [key] = useState(localSession);
   function posterLink(brief) {
     const params=new URLSearchParams();
@@ -101,19 +127,25 @@ function Studio({ initial }) {
   modelMode.current = useModel;
   const controller = useRef(null);
   if (!controller.current) controller.current = projectController(initial, { save: saveProject, notify: setProject,
-    retrieve: (items, brief, pinned, runId, signal) => {
-      if (!session.current || !tracing.current) return retrieve(items,brief,pinned);
+    retrieve: (items, brief, pinned, runId, signal, {guide}={}) => {
+      if (guide || !session.current || !tracing.current) return retrieve(items,brief,pinned);
       const sources = items.map(({id,title,tags,observation,adaptation})=>({id,title,tags,observation,adaptation}));
       const data = {refs:sources,brief,pinned,runId};
       if (new Blob([JSON.stringify(data)]).size > 170000) return retrieve(items,brief,pinned);
       return withLocalRecovery(() => studioRequest(session.current,'/reference-search',data,signal).then(r=>r.matches),
         () => retrieve(items,brief,pinned), reason => setProblem('Ranked references locally. ' + reason), { allowExpiredSession: true });
-    }, planBuild: options => withLocalRecovery(() => makePlan(options, key, modelMode.current),
-      () => makePlan(options, key, false), reason => setProblem('Planned locally. ' + reason), { allowExpiredSession: true }), compile: async (plan, signal) => session.current
+    }, planBuild: options => withLocalRecovery(() => makePlan({...options,scope:options.scope || canvasRef.current}, key, modelMode.current),
+      () => makePlan({...options,scope:options.scope || canvasRef.current}, key, false), reason => setProblem('Planned locally. ' + reason), { allowExpiredSession: true }), compile: async (plan, signal) => session.current && !plan.guide
       ? await withLocalRecovery(() => studioRequest(session.current, '/artifact-build', {plan}, signal).then(r=>r.html),
         () => compileArtifact(plan), reason => setProblem('Compiled locally. ' + reason), { allowExpiredSession: true }) : compileArtifact(plan), async verify(html, plan, signal) {
       const checks = verifyArtifact(html, plan);
-      for (const width of [390, 1024]) checks.push(await inspectPreview(html, width, signal));
+      for (const pageId of siteRoutes(plan)) {
+        const document = pageId === 'home' ? html : compileArtifact(plan,{previewPage:pageId});
+        for (const width of [390, 1024]) {
+          const result = await inspectPreview(document,width,signal);
+          checks.push(pageId === 'home' ? result : pageId + ': ' + result);
+        }
+      }
       return checks;
     } });
   const studio = controller.current;
@@ -129,8 +161,10 @@ function Studio({ initial }) {
   }
   const current = currentArtifact(project);
   const plan = project.pending || current?.plan;
-  const onBrief = async (text, ids = []) => {
-    if (!/^\/repo(?:\s|$)/i.test(text)) return studio.brief(text, ids, refs);
+  const pageId = project.startFresh ? 'home' : requestedPage(current?.plan,canvas.pageId);
+  const currentScope = {...canvas,pageId};
+  const onBrief = async (text, ids = [], options = {}) => {
+    if (!/^\/repo(?:\s|$)/i.test(text)) return studio.brief(text,ids,refs,{...options,scope:options.scope || currentScope});
     const question = text.slice(5).trim();
     if (!question) return {message:'What would you like to know about Festyve/iris?'};
     const data = await studioRequest(key,'/repo/question',{question});
@@ -143,13 +177,13 @@ function Studio({ initial }) {
   const onRetry = async () => {
     try {
       const state = studio.read();
-      const { plan } = await onBrief(state.run.brief, state.run.pinned || state.pending?.pinned || []);
+      const { plan } = await onBrief(state.run.brief, state.run.pinned || state.pending?.pinned || [], {mode:state.run.guide ? 'guide' : undefined, scope:state.run.scope});
       if (plan) return await onBuild(state.run.approvedDirection || plan.direction);
     } catch (e) { error(e); }
   };
   const sample = !current;
   const begin = async () => {
-    try { await studio.fresh(); ask(''); } catch (e) { error(e); }
+    try { await studio.fresh(); setCanvasOptions({pageId:'home'}); ask(''); } catch (e) { error(e); }
   };
   return <>
     <header className="mast"><a className="wordmark" href="#canvas"><i aria-hidden="true"/>Second Cursor</a>
@@ -162,7 +196,8 @@ function Studio({ initial }) {
           <div className="canvas-bar"><span>{sample ? 'Poster study' : 'Live preview'}</span>
             {sample ? <div className="device study-views" role="group" aria-label="Poster study view">
               {['Compare', 'Desktop', 'Mobile'].map(view => <button key={view} aria-pressed={studyView === view} onClick={() => setStudyView(view)}>{view}</button>)}
-            </div> : <div className="device"><button aria-pressed={!narrow} onClick={() => setNarrow(false)}>Wide</button><button aria-pressed={narrow} onClick={() => setNarrow(true)}>Mobile</button></div>}</div>
+            </div> : null}</div>
+          <CanvasScope options={currentScope} setOptions={setCanvasOptions} artifact={project.startFresh ? null : current}/>
           {sample ? <div className="proof-sheet" data-view={studyView}>
             {studyView !== 'Mobile' && <figure className="desktop-study">
               <img src={desktopShot} width="724" height="453" alt="After Hours desktop poster with oversized black type and orange flower"/>
@@ -173,7 +208,7 @@ function Studio({ initial }) {
               <figcaption>Mobile <span>362 × 623</span></figcaption>
             </figure>}
           </div>
-            : <div className="preview-well"><iframe sandbox="allow-scripts" title="Delivered interface" className={narrow ? 'narrow' : ''} srcDoc={current.html}/></div>}
+            : <DeviceFrame device={canvas.device} html={pageId === 'home' ? current.html : compileArtifact(current.plan,{previewPage:pageId})}/>}
           <div className="canvas-foot"><strong>{sample ? 'After Hours' : current.plan.title}</strong>{sample
             ? <a href={posterLink()} target="_blank" rel="noreferrer">Edit poster ↗</a>
             : <button onClick={() => download(current)}>Download HTML ↓</button>}</div>
@@ -212,7 +247,7 @@ function Studio({ initial }) {
       </section>
       <div id="library"><Library key={libraryRevision} onChange={setRefs} selectedIds={selectedIds} onSelect={select} onError={error}/></div>
     </main>
-    <Companion refs={refs} selectedIds={selectedIds} project={{ ...project, current }} run={project.run}
+    <Companion scope={currentScope} refs={refs} selectedIds={selectedIds} project={{ ...project, current }} run={project.run}
       onBrief={onBrief} onBuild={onBuild} onCancel={onCancel} onRetry={onRetry} onError={error}/>
   </>;
 }

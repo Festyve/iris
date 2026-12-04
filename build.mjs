@@ -104,10 +104,17 @@ for(const f of originals.families)for(let i=0;i<3;i++){
 const library = ['const OriginalWebSources = '+literal(webSources)+';','const OriginalCollections = '+literal(collections)+';',originalSource,'const RasterLayouts = '+literal(rasterLayouts)+';','const LegacyOutlines = '+await read('references/legacy-outlines.json')+';', 'const ReferenceBrands = '+literal(brands)+';','const ReferenceCopy = '+literal(brandCopy)+';','const ReferenceSites = '+literal(JSON.parse(sites))+';', 'const ReferenceMedia = '+literal(media)+';', matcher, names, minimal, websites].join('\n');
 const engine = [spec, icons, layout, kit, crew, library].join('\n');
 const esbuild = await import('esbuild');
+const {indexFigmaVault}=await import('./references/figma-vault-traits.mjs');
+const originalTraits = await indexFigmaVault(fileURLToPath(new URL('vault',root)),media);
+const pluginTraits = await esbuild.build({
+  entryPoints:[fileURLToPath(new URL('references/figma-image-traits.mjs',root))],
+  bundle:true, write:false, format:'iife', globalName:'FigmaImageTraits', target:'es2020', minify:true
+});
+const pluginEngine = [engine, 'const FigmaBundledVault = '+literal(originalTraits)+';', pluginTraits.outputFiles[0].text, await read('references/figma-original.js')].join('\n');
 const native = await esbuild.transform([engine,await read('references/sections.js'), main].join('\n'), {target:'es2017',charset:'utf8',minifyWhitespace:true});
 await Promise.all([
   writeFile(new URL('plugin.js', root), native.code),
-  writeFile(new URL('ui.html', root), page.replace('/* ENGINE */', () => engine).replace('/* APP */', () => 'const RasterImages = '+literal(rasterImages)+';\n'+studio + '\n' + voice))
+  writeFile(new URL('ui.html', root), page.replace('/* ENGINE */', () => pluginEngine).replace('/* APP */', () => 'const RasterImages = '+literal(rasterImages)+';\n'+studio + '\n' + voice))
 ]);
 // The ElevenLabs browser client is bundled separately; server.mjs serves it at /voice.js and the studio loads it on demand.
 await esbuild.build({entryPoints: [fileURLToPath(new URL('voice-entry.js', root))], bundle: true, format: 'iife', minify: true, target: 'es2020', outfile: fileURLToPath(new URL('voice.bundle.js', root)), logLevel: 'warning'});

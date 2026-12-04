@@ -4,7 +4,7 @@
   <a href="docs/media/iris-templates-demo.mp4"><img src="docs/media/iris-templates-demo-poster.jpg" alt="Iris studio mid-build: a crew of named cursors building the three Asterpay pages" width="860"></a>
 </p>
 
-**[▶ Watch the template demo (0:57)](docs/media/iris-templates-demo.mp4).** Pick a template, watch the crew build a matching three-page site, then type a name and Iris builds a random template under it. Narrated with ElevenLabs.
+**[▶ Watch the legacy template demo (0:57)](docs/media/iris-templates-demo.mp4).** Pick a template, watch the crew build a matching three-page site, then type a name and Iris builds a random template under it. Narrated with ElevenLabs.
 
 **[▶ Watch the original voice demo (1:21)](docs/media/iris-demo.mp4).** Ask Iris out loud for a page from your design vault. The ElevenLabs voice agent answers, and a crew of 100 cursors rebuilds the page as editable layers in Figma. The narration, sound effects and music are ElevenLabs, and the user's lines in the video are spoken by an ElevenLabs voice.
 
@@ -16,7 +16,7 @@
 
 ## Templates
 
-Pick one of 14 templates from the prompt in the Figma plugin and the crew builds a full site: a home page plus matching pages in the same palette, type and artwork. Every template is a vault design under an invented name, so no real company appears in the output. Type anything instead of picking and Iris builds a random template with your text as the site's name.
+The Figma plugin opens in **Original** mode. Choose a device target and one to three semantic pages. It makes new editable frames from the brief and separate vault traits rather than placing a reference screenshot. The **Vault website** workflow remains available for intentional reuse; its 14 vault designs produce a matching site. See [original Figma builds and scoped edits](docs/FIGMA_ORIGINAL.md).
 
 Each strip below was built through the plugin in Figma Desktop.
 
@@ -217,7 +217,11 @@ Open **http://localhost:4739/studio/**. For server-backed features, use the priv
 4. Ask `Set title to Founder Field Notes` and apply the plan. Download the self-contained HTML, reload the page or restore an earlier version.
 5. For an app, use **New design** and try `Build a searchable app named "Field Index" for design references`. Add an entry and shortlist it. The studio saves the generated artifact. Entries typed inside its demo preview last for that preview session.
 
-Local planning uses bounded rules, two compositions and a set of subject profiles. Gemini can choose a structured design plan when the server has `GEMINI_API_KEY`. The compiler produces the HTML, checks it, and renders it in isolated frames at 390 and 1024 pixels before saving a version. A failed or cancelled run keeps the previous deliverable. Retry preserves the approved layout and pinned references; it does not overwrite the last good version. Entries you add inside an exported tracker are session-only, not an account-backed database.
+**Device type** changes the canvas preview, not which devices the exported responsive HTML supports. **Pages to generate** sets one to four navigable pages for the next new design; one page has no additional route. Use **Edit only this page** to target a delivered page without rewriting the others.
+
+Guide Me reads the current artifact locally and can ask for missing details before it proposes an edit. A question is not a build. Answer it, review the proposal, then approve it to save a new version. Cancelling keeps the last delivered version. Retry preserves the approved layout and pinned references.
+
+The offline compiler uses a finite composition system and local raster traits, not image recognition or arbitrary code generation. When AI planning is enabled with `GEMINI_API_KEY`, a validated art direction can choose hierarchy, typography, content, and page-specific structure within the compiler's supported components. Reference images stay local and are not embedded in browser artifacts. The compiler checks isolated renders at 390 and 1024 pixels before saving. Exported navigation works offline; tracker and checklist entries are session-only. See [the original-design review](docs/ORIGINAL_DESIGN.md) for how to judge the output.
 
 **Talk to your repository** uses a private ElevenAgents WebSocket session. Its six client tools can inspect this project, propose and build a design, cancel a run, dispatch a Codevisor worktree task and read its result. The server signs sessions with `ELEVENLABS_API_KEY` and `ELEVENLABS_STUDIO_AGENT_ID`. Successful dispatch returns a task ID; the completed task report identifies any code changes or commit.
 

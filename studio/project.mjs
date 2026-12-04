@@ -1,8 +1,10 @@
+import { guideDecision, inspectGuideArtifact } from './guide-artifact.mjs';
+
 // A single writer per tab. The store compares revisions inside an IndexedDB transaction.
 export function emptyProject() {
   return {
     id: 'local-studio', serial: 0, selectedIds: [], versions: [], currentVersion: null,
-    pending: null, run: null, clarification: '', startFresh: false
+    pending: null, run: null, clarification: '', guideQuestion: null, startFresh: false
   };
 }
 
@@ -73,38 +75,71 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
     });
   }
 
-  async function brief(text, attachedIds, refs) {
+  async function brief(text, attachedIds, refs, options = {}) {
     await queue; // Include any selection or restore submitted immediately before this message.
     text = String(text).trim().slice(0, 3000);
     if (!text) return { message: 'What would you like to build?', plan: null };
-    const previous = state.startFresh ? null : currentArtifact(state)?.plan;
+    const guide = options.mode === 'guide';
+    const artifact = state.startFresh ? null : currentArtifact(state);
+    const previous = artifact?.plan;
+    const baseVersion = artifact?.version ?? null;
     planning?.abort();
-    const request = state.clarification ? state.clarification + ' — ' + text : text;
-    if (!previous && !state.clarification && !/landing|website|page|app|tracker|dashboard|catalog|directory|portfolio|board|list|gallery|calendar|planner/i.test(text)) {
+    let scope = options.scope;
+    let request = state.clarification ? state.clarification + ' — ' + text : text;
+    let guideEvidence;
+    let answerTo;
+    let pinned = [...new Set([...state.selectedIds, ...attachedIds])];
+    if (guide) {
+      const facts = inspectGuideArtifact(artifact);
+      const prior = state.guideQuestion?.baseVersion === baseVersion ? state.guideQuestion : null;
+      const decision = options.retry ? { type: artifact ? 'edit' : 'new', request: text, scope }
+        : guideDecision(text, { facts, scope, prior });
+      scope = decision.scope || scope;
+      if (decision.continued && prior) {
+        pinned = [...new Set([...(prior.pinned || []), ...pinned])];
+        answerTo = prior.id;
+      }
+      if (decision.type === 'question' || decision.type === 'cancel' || decision.type === 'unsupported') {
+        active = null;
+        const question = decision.type === 'question' ? {
+          id: crypto.randomUUID(), kind: decision.kind, message: decision.message, baseVersion,
+          scope, pinned, previousQuestionId: answerTo, original: decision.continued && prior ? prior.original : text,
+          answers: decision.continued && prior ? [...(prior.answers || []), text].slice(-6) : []
+        } : null;
+        await write(p => ({ ...p, clarification: '', guideQuestion: question, pending: null,
+          run: stopped(p.run, question ? 'Waiting for your answer' : 'Guide request set aside') }));
+        return { message: decision.message, question, answerTo, plan: null };
+      }
+      request = decision.request;
+      if (facts) {
+        const page = facts.pages.find(p => p.id === scope?.pageId) || facts.pages[0];
+        guideEvidence = { version: facts.version, heading: page.title, page: page.label,
+          ...facts.evidence, field: decision.kind, answerTo };
+      }
+    } else if (!previous && !state.clarification && !/landing|website|page|app|tracker|dashboard|catalog|directory|portfolio|board|list|gallery|calendar|planner/i.test(text)) {
       active = null;
-      await write(p => ({ ...p, clarification: text, pending: null, run: stopped(p.run, 'New brief') }));
+      await write(p => ({ ...p, clarification: text, guideQuestion: null, pending: null, run: stopped(p.run, 'New brief') }));
       return { message: 'Should this be a landing page with one primary action, or an app where people work with a list?', plan: null };
     }
-    const pinned = [...new Set([...state.selectedIds, ...attachedIds])];
-    const run = { ...createRun(request), pinned };
+    const run = { ...createRun(request), pinned, guide, scope };
     active = run.id;
     planning = new AbortController();
     try {
-      await write(p => ({ ...p, clarification: '', pending: null, run }));
+      await write(p => ({ ...p, clarification: '', guideQuestion: null, pending: null, run }));
       await task(run.id, 'references', 'running');
-      const matches = await retrieve(refs, request, [...new Set([...pinned, ...(previous?.referenceIds || [])])], run.id, planning.signal);
+      const matches = await retrieve(refs, request, [...new Set([...pinned, ...(previous?.referenceIds || [])])], run.id, planning.signal, { guide });
       await task(run.id, 'references', 'succeeded', { detail: matches.map(m => m.title).join(', ') || 'No matching references' });
       await task(run.id, 'design', 'running');
-      const sources = matches.map(m => refs.find(ref => ref.id === m.id));
-      const plan = await planBuild({ brief: request, refs: sources, previous, runId:run.id, signal: planning.signal });
+      const sources = matches.map(m => refs.find(ref => ref.id === m.id)).filter(Boolean);
+      const plan = await planBuild({ brief: request, refs: sources, pinned, previous, guide, scope, runId:run.id, signal: planning.signal });
       check(run.id);
-      Object.assign(plan, { id: run.id, matches, request, pinned, baseVersion: previous ? state.currentVersion : null });
+      Object.assign(plan, { id: run.id, matches, request, pinned, baseVersion, guide, scope, ...(guideEvidence && { guideEvidence }) });
       await task(run.id, 'design', 'succeeded', { detail: plan.mechanism });
       await write(p => {
         check(run.id);
         return { ...p, pending: plan, run: { ...p.run, status: 'queued' } };
       });
-      return { message: plan.mechanism, plan };
+      return { message: plan.mechanism, plan, answerTo };
     } catch (error) {
       await fail(run.id, error);
       if (error.name === 'AbortError') return { message: 'This proposal was cancelled.', plan: null };
@@ -134,7 +169,7 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
       if (direction && direction !== proposal.direction) {
         const previous = state.versions.find(v => v.version === proposal.baseVersion)?.plan;
         const sources = proposal.matches.map(m => refs.find(r => r.id === m.id)).filter(Boolean);
-        plan = { ...proposal, ...await planBuild({ brief: proposal.request, refs: sources, previous, direction, signal: execution.signal }), id: runId, request: proposal.request, matches: proposal.matches, pinned: proposal.pinned, baseVersion: proposal.baseVersion };
+        plan = { ...proposal, ...await planBuild({ brief: proposal.request, refs: sources, pinned: proposal.pinned, previous, direction, guide: proposal.guide, scope: proposal.scope, signal: execution.signal }), id: runId, request: proposal.request, matches: proposal.matches, pinned: proposal.pinned, baseVersion: proposal.baseVersion, guide: proposal.guide, scope: proposal.scope, guideEvidence: proposal.guideEvidence };
       }
       const html = await compile(plan, execution.signal);
       await task(token, 'implementation', 'succeeded', { detail: html.length + ' characters generated' });
@@ -165,7 +200,7 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
   function cancel(reason = 'Cancelled by designer') {
     active = null;
     planning?.abort();
-    return write(p => ({ ...p, run: stopped(p.run, reason), pending: null }));
+    return write(p => ({ ...p, run: stopped(p.run, reason), pending: null, clarification: '', guideQuestion: null }));
   }
   return {
     brief, build, cancel, read: () => state,

@@ -75,8 +75,8 @@ export async function studioRoute(req,res){
     if(req.method==='POST'&&req.url==='/studio-plan'){
       const stop = new AbortController();
       res.on('close', () => { if (!res.writableFinished) stop.abort(); });
-      const {brief,references,previous,direction,runId} = JSON.parse((await collect(req,250_000)).toString());
-      return json(res,200,await sponsors.withTrace({runId:runId || 'studio',taskId:'design'}, () => planner.plan({brief,references,previous,direction,signal:stop.signal})));
+      const {brief,references,previous,direction,pageCount,runId} = JSON.parse((await collect(req,250_000)).toString());
+      return json(res,200,await sponsors.withTrace({runId:runId || 'studio',taskId:'design'}, () => planner.plan({brief,references,previous,direction,pageCount,signal:stop.signal})));
     }
     if(req.method==='POST'&&req.url==='/screen')return await newScreen(req,res);
     if(req.method==='POST'&&req.url==='/swarm')return await design(req,res,true);

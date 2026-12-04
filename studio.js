@@ -50,20 +50,50 @@
   });
 
   const sugg = $('suggest'), brief = $('brief');
+  const workflow = $('workflow');
+  const original = () => isPlugin && workflow.value === 'original';
+  let localReferences = [], referenceRequest = 0, loadingReferences = false;
+  if (isPlugin) {
+    $('original-workflow').hidden = false;
+    workflow.querySelector('[value="vault"]').textContent = 'Vault template';
+    workflow.value = 'original';
+    $('choose-original-images').onclick = () => $('original-images').click();
+    $('original-images').onchange = async event => {
+      const files = [...event.currentTarget.files];
+      event.currentTarget.value = '';
+      if (!files.length) return;
+      const request = ++referenceRequest;
+      const status = $('reference-images-status');
+      status.textContent = 'Reading image traits…';
+      loadingReferences = true;
+      $('build').disabled = true;
+      const loaded = await Promise.all(files.slice(0,8).map((file,index)=>
+        FigmaImageTraits.localRow(file,index).catch(()=>null)));
+      if (request !== referenceRequest) return;
+      localReferences = loaded.filter(Boolean);
+      loadingReferences = false;
+      $('build').disabled = busy || libraryBusy;
+      status.textContent = localReferences.length
+        ? localReferences.length + (localReferences.length === 1 ? ' local reference' : ' local references') + ' selected. Iris will use bundled references to fill any missing roles.'
+          + (files.length !== localReferences.length ? ' Some files were skipped; choose up to eight small PNG, JPEG or WebP images.' : '')
+        : 'No readable images. Original will use the bundled vault index.';
+    };
+  }
   const dots = ['#6E56F8', '#FF5A4E', '#2D6BFF', '#C5F23A', '#EA7212', '#0E9F6E', '#E13F7A'];
   const edits = ['Set accent to #146C94', 'Change headline to Field Notes'];
   const templates = Websites.templates;
   const tplButton = (t, i) => '<button type="button" data-t="' + t.id + '"><i style="background:' + dots[i % dots.length] + '"></i>' + esc(t.label) + '<em class="tpl-style">' + esc(t.style) + '</em></button>';
   function fillSuggestions() {
     sugg.innerHTML = mode === 'edit'
-      ? '<div class="hint">Try a change</div>' + edits.map((s, i) => '<button type="button" data-i="' + i + '"><i style="background:' + dots[i % dots.length] + '"></i>' + esc(s) + '</button>').join('')
-      : '<div class="hint">Templates · or type a name</div>' + templates.map(tplButton).join('');
+      ? '<div class="hint">Try a change</div>' + (doc?.reference?.mode === 'figma-original' ? ['Set CTA to See the guide', 'Change headline to Field Notes'] : edits).map((s, i) => '<button type="button" data-i="' + i + '"><i style="background:' + dots[i % dots.length] + '"></i>' + esc(s) + '</button>').join('')
+      : original() ? '<div class="hint">Describe a new product. No service connection needed.</div>'
+        : '<div class="hint">Templates · or type a name</div>' + templates.map(tplButton).join('');
   }
   sugg.addEventListener('mousedown', e => e.preventDefault());
   sugg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; sugg.hidden = true;
     if (b.dataset.t) { brief.blur(); buildTemplate(b.dataset.t); return; }
-    brief.value = edits[+b.dataset.i]; go();
+    brief.value = b.textContent.trim(); go();
   });
   $('samples').innerHTML = templates.map((t, i) => '<button type="button" data-t="' + t.id + '">' + esc(t.label) + '</button>').join('');
   $('samples').addEventListener('click', e => { const b = e.target.closest('button'); if (b) buildTemplate(b.dataset.t); });
@@ -98,14 +128,24 @@
     $('mode').textContent = mode === 'edit' ? 'Edit ' + (doc.name.length > 12 ? doc.name.slice(0, 11) + '…' : doc.name) : 'New';
     $('mode').setAttribute('aria-pressed', String(mode === 'edit'));
     $('mode').title = mode === 'edit' ? 'Changing the current design. Click to start a new one.' : 'Starting a new design. Click to change the current one.';
-    $('workflow').hidden = mode === 'edit';
-    brief.placeholder = mode === 'edit' ? 'Describe a change, like “Change headline to Field Notes”' : 'Pick a template, or type a name';
+    workflow.hidden = mode === 'edit';
+    const localEdit=isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original';
+    $('original-block').hidden = !original() || mode === 'edit';
+    $('original-edit-block').hidden = !localEdit;
+    if(localEdit) {
+      const pages=new Map(doc.screens.map(s=>[s.pageKey,s.pageLabel]));
+      const pageSelect=$('original-page-select'), previous=pageSelect.value;
+      pageSelect.replaceChildren(...Array.from(pages,([key,label])=>new Option(label,key)));
+      if(pages.has(previous))pageSelect.value=previous;
+    }
+    brief.placeholder = mode === 'edit' ? (localEdit ? 'Change headline to… or Set CTA to…' : 'Describe a change, like “Change headline to Field Notes”')
+      : original() ? 'Describe an original product' : 'Pick a template, or type a name';
     $('build-label').textContent = mode === 'edit' ? 'Apply' : $('workflow').value === 'guided' ? 'Plan' : 'Build';
     brief.setAttribute('aria-label', mode === 'edit' ? 'Describe a change' : 'Describe a product');
     $('prompt').classList.toggle('editing', mode === 'edit');
+    updateNotice();
   }
-  if(isPlugin)$('workflow').value='vault';
-  $('workflow').onchange = () => setMode(mode);
+  workflow.onchange = () => setMode(mode);
   $('mode').onclick = () => { if (!doc) return; setMode(mode === 'edit' ? 'new' : 'edit'); brief.value = ''; brief.focus(); };
 
   $('gear').onclick = e => { e.stopPropagation(); $('settings').hidden = !$('settings').hidden; if (!$('settings').hidden) $('token').focus(); };
@@ -119,7 +159,7 @@
     return data;
   }
   function updateNotice(problem) {
-    $('template-notice').hidden = canDesign();
+    $('template-notice').hidden = canDesign() || (original() && mode === 'new') || (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original');
     $('notice-title').textContent = 'Connect to Iris';
     $('notice-text').textContent = problem || 'Open the private browser link printed by node server.mjs, or enter the session key in Settings.';
   }
@@ -260,9 +300,42 @@
   }
 
   async function go(automatic = false) {
-    if (busy || libraryBusy) return;
+    if (busy || libraryBusy || loadingReferences) return;
     const note = brief.value.trim();
     if (!note) { brief.focus(); return; }
+    if (mode === 'new' && original()) {
+      try {
+        if (pluginState==='starting' || pluginState==='running' || pluginState==='paused') throw Error('Wait for the current frames to finish, or cancel their build.');
+        const result = FigmaOriginal.build(note, [...localReferences, ...FigmaBundledVault], {
+          device:$('original-device').value, pageCount:Number($('original-page-count').value)
+        });
+        const decisions = result.reference.roles.map(r => r.role + ' · ' + r.source + ': ' + r.adaptation).join(' / ');
+        nextCapture = null;
+        librarySite = null;
+        setBusy(false);
+        commit(result.doc, 'Original · ' + result.doc.name, null, decisions);
+        $('mode-label').textContent='Local composition';
+        setMode('edit');
+        brief.value='';
+      } catch (error) { setBusy(false, 'Could not build an original', error.message); }
+      return;
+    }
+    if (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original') {
+      if (pluginState==='starting' || pluginState==='running' || pluginState==='paused') {
+        setHead('Wait for the frames', 'Finish or cancel the current build before editing.'); return;
+      }
+      try {
+        setBusy(true, 'Updating the selected page…');
+        const page=$('original-page-select').value, read=await readback();
+        const merged=read?Doc.merge(doc,board,read).doc:doc;
+        const edited=FigmaOriginal.edit(merged,page,note);
+        const previous=Screens.checkBoard(Doc.compile(merged));
+        setBusy(false);
+        commit(edited.doc,edited.label,previous,'Only the selected page changed');
+        brief.value='';
+      } catch (error) { setBusy(false,'Could not edit the selected page',error.message); }
+      return;
+    }
     if(mode==='new' && $('workflow').value==='vault') {
       // Typed text builds a random template titled with what was typed. Spoken or automated briefs
       // (voice agent, bridge) still match the vault by subject.
@@ -965,7 +1038,7 @@
         revisions = [{doc, board, label: 'Opened from this Figma file'}]; rev = 0; renderHistory();
         P = Crew.plan(board, count); t = P.total; pluginState = 'done';
         status = new Array(P.layers.length).fill(-1); who = new Array(P.layers.length).fill(-1); lastRow.length = 0;
-        buildTree(); buildActs(); setMode(canDesign() ? 'edit' : 'new');
+        buildTree(); buildActs(); setMode(canDesign() || doc.reference?.mode==='figma-original' ? 'edit' : 'new');
         setHead(board.name + ' is on this page', 'Connect Iris (⚙) and describe a change to keep designing.');
       } catch (err) { /* ignore a stale or foreign document */ }
     }

@@ -1,5 +1,6 @@
 import { load, FAILSAFE_SCHEMA } from 'js-yaml';
 import { createStore, del, setMany, values } from 'idb-keyval';
+import { MAX_TRAIT_IMAGES, MAX_TRAIT_IMAGES_PER_REFERENCE, sampleImageTraits, supportsRasterTraits } from './image-traits.mjs';
 
 const imageTypes = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml' };
 const basename = path => path.split('/').pop();
@@ -13,6 +14,24 @@ const libraryStore = () => store ??= createStore('second-cursor-reference-librar
 export const readLibrary = () => values(libraryStore());
 export const saveReferences = refs => setMany(refs.map(ref => [ref.id, ref]), libraryStore());
 export const removeReference = id => del(id, libraryStore());
+
+const visualByBlob = new WeakMap();
+const measureVisual = blob => {
+  if (!visualByBlob.has(blob)) visualByBlob.set(blob, sampleImageTraits(blob).catch(() => undefined));
+  return visualByBlob.get(blob);
+};
+
+// Resolve one selected reference (including snapshots imported before traits
+// existed). Consumers should call for a shortlist, not the entire library.
+export async function resolveReferenceVisual(ref) {
+  if (ref?.visual) return ref.visual;
+  for (const asset of (ref?.images || []).slice(0, MAX_TRAIT_IMAGES_PER_REFERENCE)) {
+    if (!supportsRasterTraits(asset?.blob)) continue;
+    const visual = await measureVisual(asset.blob);
+    if (visual) return { ...visual };
+  }
+  return undefined;
+}
 
 function safeSource(raw) {
   if (!/^https?:\/\//i.test(raw)) return '';
@@ -186,6 +205,25 @@ export async function importFiles(entries, batch, existingRefs = []) {
         ref.id = (!batch && group && previousIds.get(ref.path)) || id;
         refs.push(ref);
       } catch (error) { errors.push({ path: ref.path, message: error.message }); }
+    }
+  }
+  // All original blobs survive. The first suitable local image contributes a
+  // bounded pixel summary, shared when several notes reference the same asset.
+  const sampled = new Map();
+  for (const ref of refs) {
+    let considered = 0;
+    for (const asset of ref.images) {
+      if (considered++ >= MAX_TRAIT_IMAGES_PER_REFERENCE) break;
+      if (!supportsRasterTraits(asset.blob)) continue;
+      if (!sampled.has(asset)) {
+        if (sampled.size >= MAX_TRAIT_IMAGES) continue;
+        sampled.set(asset, await measureVisual(asset.blob));
+      }
+      const visual = sampled.get(asset);
+      if (visual) {
+        ref.visual = { ...visual };
+        break;
+      }
     }
   }
   return { refs, errors };
