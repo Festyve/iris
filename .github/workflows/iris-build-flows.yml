@@ -23,7 +23,17 @@ jobs:
       - run: npm test
       - run: npm run build:studio
       - run: node build.mjs && git diff --exit-code -- plugin.js ui.html
-      - run: npx playwright install --with-deps chromium
+      - name: Select an installed browser or install Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          if chrome="$(command -v google-chrome || command -v google-chrome-stable)"; then
+            "$chrome" --version
+            echo "CHROMIUM_EXECUTABLE=$chrome" >> "$GITHUB_ENV"
+            echo "IRIS_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
       - name: Verify Studio and editable-board builds without providers
         shell: bash
         run: |
