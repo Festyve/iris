@@ -213,7 +213,7 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
     const saved = read(key, []);
     return Array.isArray(saved) ? saved : [];
   });
-  const [mode, setMode] = useState(() => read(key + ".mode", "guide"));
+  const [mode, setMode] = useState(() => read(key + ".mode", "guide") === "build" ? "build" : "guide");
   useEffect(() => { write(key + ".mode", mode); }, [key, mode]);
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -236,6 +236,22 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
       return list.map(m => m.id === id ? entry : m);
     });
   }, [run, run?.status, run?.tasks]);
+
+  // Delivery belongs to the persisted version, not the way a run was started.
+  // Retrying from Execution or building by voice must produce the same card.
+  const delivered = project.startFresh ? null : project.current;
+  useEffect(() => {
+    if (!delivered?.plan || run?.status !== "succeeded" || run.id !== delivered.runId) return;
+    const { plan, version, path } = delivered;
+    const id = "delivery:" + version + ":" + plan.id;
+    const part = tool("deliverDesign", id, {
+      version, path, title: plan.title, planId: plan.id, suggestion: plan.suggestion,
+      planningMode: plan.planningMode, source: referenceFor(plan),
+    });
+    setMessages(list => list.some(message => Array.isArray(message.content) && message.content.some(
+      old => old.toolName === "deliverDesign" && old.result?.version === version && old.result?.planId === plan.id,
+    )) ? list : [...list, { id, role: "assistant", content: [part] }]);
+  }, [delivered, run?.status, run?.id]);
 
   const append = (role, content, extra) => setMessages(list => [...list, { id: uid(), role, content, ...extra }]);
   function report(error) {
@@ -294,10 +310,10 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
     });
   }, [project.pending, busy]);
 
-  const latest = messages.findLast(m => m.response || m.request);
   function eligible(callId, plan) {
-    return plan.id != null && plan.id === project.pending?.id && (!run || run.status === "queued") &&
-      latest?.response && latest.content.some(part => part.toolCallId === callId) && !latest.applied;
+    if (!plan.id || plan.id !== project.pending?.id || run?.status !== "queued") return false;
+    return messages.some(message => !message.applied && Array.isArray(message.content) &&
+      message.content.some(part => part.toolCallId === callId && part.result?.id === plan.id));
   }
   function build(callId, plan, direction) {
     if (!eligible(callId, plan)) return;
@@ -319,13 +335,6 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
       return { ...m, applied: true, content: m.content.map(part => part.toolCallId === callId
         ? { ...part, result: { ...part.result, approvedDirection: direction } } : part) };
     }));
-    if (artifact?.plan) {
-      const { plan, version, path } = artifact;
-      append("assistant", [tool("deliverDesign", uid(), {
-        version, path, title: plan.title, planId: plan.id, suggestion: plan.suggestion,
-        planningMode: plan.planningMode, source: referenceFor(plan),
-      })]);
-    }
   }
 
   const runtime = useExternalStoreRuntime({

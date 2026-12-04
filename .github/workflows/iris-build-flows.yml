@@ -1,0 +1,44 @@
+name: Iris build flows
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Repository citation tests read an immutable commit.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:studio
+      - run: npx playwright install --with-deps chromium
+      - name: Verify Studio and editable-board builds without providers
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          STUDIO_PORT=4753 node server.mjs >"$log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -f "$log"' EXIT
+          for _ in {1..30}; do
+            if curl -fsS http://localhost:4753/studio/ >/dev/null 2>&1 && grep -q '^Browser:' "$log"; then break; fi
+            sleep 1
+          done
+          export STUDIO_URL=http://localhost:4753/studio/
+          export IRIS_BROWSER_URL="$(awk '/^Browser:/{print $2}' "$log")"
+          test -n "$IRIS_BROWSER_URL"
+          echo "::add-mask::$IRIS_BROWSER_URL"
+          echo "::add-mask::${IRIS_BROWSER_URL##*key=}"
+          node tests/browser/companion-modes.mjs
+          node tests/browser/legacy-build-modes.mjs

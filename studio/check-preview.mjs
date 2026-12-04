@@ -1,7 +1,8 @@
 // Only the generated document executes in the opaque-origin frame. The probe sends
 // a nonce-bound report and has no host capabilities or provider tokens.
-export function inspectPreview(html, width) {
+export function inspectPreview(html, width, signal) {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
     const frame = document.createElement('iframe');
     frame.sandbox = 'allow-scripts';
     frame.title = 'Checking generated preview';
@@ -11,17 +12,20 @@ export function inspectPreview(html, width) {
     const id = crypto.randomUUID();
     function finish(error) {
       window.removeEventListener('message', receive);
+      signal?.removeEventListener('abort', abort);
       clearTimeout(timer);
       frame.remove();
-      if (error) reject(Error(error));
+      if (error) reject(error instanceof Error ? error : Error(error));
       else resolve('Rendered ' + width + 'px · heading, primary control and page width checked');
     }
+    function abort() { finish(signal.reason); }
     function receive(event) {
       if (event.source !== frame.contentWindow || event.data?.probe !== id) return;
       finish(event.data.problem);
     }
     const timer = setTimeout(() => finish('Preview verification timed out.'), 8000);
     window.addEventListener('message', receive);
+    signal?.addEventListener('abort', abort, {once:true});
     function inspect(id, width) {
       const started = performance.now();
       const checkLayout = () => {

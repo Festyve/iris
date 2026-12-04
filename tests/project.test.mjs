@@ -65,3 +65,27 @@ test('check failure preserves previous good artifact and marks exact task failed
   assert.equal(api.read().run.tasks.at(-1).status,'failed');
   assert.deepEqual(currentArtifact(api.read()), good);
 });
+
+test('build after reload aborts compilation and retains approved direction and references for retry', async () => {
+  const { api, writes } = setup();
+  await api.select(['selected']);
+  await api.brief('Build a landing page called Archive', ['attached'], []);
+  let started;
+  const compiling = new Promise(resolve => { started = resolve; });
+  const resumed = projectController(writes.at(-1), {
+    async save() {}, notify() {}, retrieve: () => [], planBuild, verify: verifyArtifact,
+    compile(plan, signal) {
+      assert.equal(plan.direction, 'index');
+      started(signal);
+      return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    }
+  });
+  const pending = resumed.build('index', []);
+  const signal = await compiling;
+  await resumed.cancel();
+  assert.equal(signal.aborted, true);
+  assert.equal(await pending, null);
+  assert.equal(resumed.read().run.approvedDirection, 'index');
+  assert.deepEqual(resumed.read().run.pinned, ['selected', 'attached']);
+  assert.equal(resumed.read().versions.length, 0);
+});
