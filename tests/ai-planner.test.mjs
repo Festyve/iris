@@ -165,3 +165,72 @@ test('timeout and network errors have safe, distinct failure states', async () =
     await assert.rejects(configured({ fetchImpl: async () => { throw Error('test-gemini-secret'); } }).plan({ brief: 'Build it' }), error => errorIs(502, 'ai_planner_unavailable')(error) && !error.message.includes('test-gemini-secret'));
   } finally { clearTimeout(keepAlive); }
 });
+
+const strongDirection = {
+  family: 'signal', hero: 'marquee', type: 'grotesk', story: 'timeline',
+  concept: 'A monochrome after-dark running order',
+  lead: 'Three rooms. One night.',
+  support: 'Plan the stops you want to make before the main room gets busy.',
+  section: 'Plan the night',
+  entries: [
+    { title: 'Start in the listening room', detail: 'Make room for the quieter opening sets before moving on.' },
+    { title: 'Find the main room', detail: 'Decide which of the headline sets you want to stay for.' },
+    { title: 'Make an exit plan', detail: 'Check the venue guidance before coordinating a ride.' },
+  ],
+};
+
+test('optional art direction is validated, preserved and included in the model schema', async () => {
+  const planner = configured({ fetchImpl: async (_url, options) => {
+    const request = JSON.parse(options.body);
+    assert.ok(request.generationConfig.responseSchema.required.includes('artDirection'));
+    assert.match(request.systemInstruction.parts[0].text, /Do not default every brief to split hero/);
+    return envelope(resultPlan({ artDirection: strongDirection }));
+  } });
+  const plan = await planner.plan({ brief: 'Create a night festival itinerary', references: refs });
+  assert.deepEqual(plan.artDirection, strongDirection);
+});
+
+test('art direction refuses CSS, HTML, URLs, duplicates and arbitrary geometry', async () => {
+  for (const artDirection of [
+    { ...strongDirection, hero: 'url(https://evil.invalid)' },
+    { ...strongDirection, type: '<script>alert(1)</script>' },
+    { ...strongDirection, support: 'Click https://invalid.example' },
+    { ...strongDirection, position: 'absolute' },
+    { ...strongDirection, entries: [strongDirection.entries[0], strongDirection.entries[0], strongDirection.entries[1]] },
+  ]) {
+    const planner = configured({ fetchImpl: async () => envelope(resultPlan({ artDirection })) });
+    await assert.rejects(planner.plan({ brief: 'Build an app', references: refs }), errorIs(502, 'invalid_ai_plan'));
+  }
+});
+
+test('art direction shapes rendered hierarchy and content, not just a color token', async () => {
+  const planner = configured({ fetchImpl: async () => envelope(resultPlan({ artDirection: strongDirection })) });
+  const plan = await planner.plan({ brief: 'Build a late-night event planner', references: refs });
+  const html = compileArtifact(plan);
+  assert.match(html, /data-hero="marquee" data-type="grotesk" data-story="timeline"/);
+  assert.match(html, /class="art-lead">Three rooms\. One night\./);
+  assert.match(html, /Make an exit plan/);
+  assert.doesNotMatch(html, /Define the outcome/);
+  assert.equal(verifyArtifact(html, plan).length, 4);
+});
+
+test('model-planned secondary pages have their own content within selected routes', async () => {
+  const artDirection = { ...strongDirection, pages: [
+    { id:'details', title:'Running order', intro:'Decide what to see before leaving home.', points:[
+      { title:'Read the full running order', detail:'Start with the schedule when the organiser publishes it.' },
+      { title:'Between rooms', detail:'Leave enough time to cross the venue.' },
+      { title:'Quiet room', detail:'Check whether the venue has a separate space for a break.' },
+    ] },
+    { id:'contact', title:'Plan your trip', intro:'Check your route to and from the venue.', points:strongDirection.entries },
+  ] };
+  const planner = configured({ fetchImpl: async (_url, options) => {
+    const request = JSON.parse(options.body);
+    assert.equal(JSON.parse(request.contents[0].parts[0].text).pageCount, 2);
+    return envelope(resultPlan({ artDirection }));
+  } });
+  const plan = await planner.plan({ brief:'Build an event app with two pages', references:refs, pageCount:2 });
+  const html = compileArtifact({ ...plan, site:{pageCount:2} });
+  assert.match(html, /<h1>Running order<\/h1>/);
+  assert.match(html, /Read the full running order/);
+  assert.doesNotMatch(html, /<h1>Plan your trip<\/h1>/);
+});

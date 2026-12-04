@@ -39,3 +39,10 @@
   .proof-sheet[data-view="Compare"] .desktop-study { width: 65%; }
   .proof-sheet[data-view="Compare"] .mobile-study { width: 30%; }
 }
+
+.canvas-scope{display:flex;align-items:flex-start;flex-wrap:wrap;gap:.6rem 1rem;padding:.75rem 1rem;border-bottom:1px solid var(--line);background:#e7eadf}
+.canvas-scope label{display:grid;gap:.25rem;font:650 .72rem/1.35 system-ui,sans-serif;min-width:0}
+.canvas-scope select{min-height:36px;max-width:100%;border:1px solid #9aa092;border-radius:3px;background:#fff;color:#242e28;padding:0 .45rem;font:inherit}
+.canvas-scope p{font:.72rem/1.45 system-ui,sans-serif;color:#4b554c;margin:.05rem 0;flex-basis:100%}
+.fixed-device .device-size{position:relative;height:clamp(350px,50vh,620px);overflow:hidden}
+.fixed-device .device-size iframe{position:absolute;top:0;left:0;max-width:none;transform-origin:top left}

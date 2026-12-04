@@ -22,6 +22,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:studio
+      - run: node build.mjs && git diff --exit-code -- plugin.js ui.html
       - run: npx playwright install --with-deps chromium
       - name: Verify Studio and editable-board builds without providers
         shell: bash
@@ -41,4 +42,8 @@ jobs:
           echo "::add-mask::$IRIS_BROWSER_URL"
           echo "::add-mask::${IRIS_BROWSER_URL##*key=}"
           node tests/browser/companion-modes.mjs
+          node tests/browser/web-compositions.mjs
+          node tests/browser/vault-image-composition.mjs
+          node tests/browser/device-pages.mjs
+          node --test tests/browser/figma-plugin-original.test.cjs
           node tests/browser/legacy-build-modes.mjs

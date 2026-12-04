@@ -46,13 +46,25 @@ function referenceFor(plan) {
 function PlanCard({ result: plan, toolCallId }) {
   const { build, eligible, busy } = useContext(Controls);
   const live = eligible(toolCallId, plan);
+  const scope = plan.scope;
   const [direction, setDirection] = useState(plan.approvedDirection || plan.direction || "editorial");
   return <section className="sc-card" aria-label="Proposed plan">
     <PlannerLabel mode={plan.planningMode} />
-    <strong>{plan.title || "Proposed design"}</strong>
+    <strong>{plan.pageTitle || plan.title || "Proposed design"}</strong>
+    {plan.guideEvidence && <p className="sc-source">
+      Read v{plan.guideEvidence.version} locally · {plan.guideEvidence.page}
+      {plan.guideEvidence.heading ? " · " + plan.guideEvidence.heading : ""}
+      {" · "}{plan.guideEvidence.headings} headings across {plan.guideEvidence.pageCount} {plan.guideEvidence.pageCount === 1 ? "page" : "pages"}
+    </p>}
+    {scope?.device && <small className="sc-source">
+      {plan.guideEvidence?.page || ({home:"Home", details:"Overview", resources:"Resources", contact:"Next steps"})[scope.pageId] || "Home"} · {({responsive:"Responsive", desktop:"Desktop", mobile:"Mobile"})[scope.device] || "Responsive"}
+    </small>}
 
     {plan.matches?.length > 0 && <details><summary>Reference decisions ({plan.matches.length})</summary>
       <ul>{plan.matches.map(match => <li key={match.id}><b>{match.title}</b> {match.reason}</li>)}</ul>
+    </details>}
+    {plan.visual?.provenance?.length > 0 && <details><summary>Visual reference roles</summary>
+      <ul>{plan.visual.provenance.map(({role,title,effect,evidence}) => <li key={role}><b>{title}</b> informed {effect}. <small>{evidence}.</small></li>)}</ul>
     </details>}
     <label>Layout direction
       <select value={direction} disabled={!live || busy} onChange={event => setDirection(event.target.value)}>
@@ -91,7 +103,7 @@ function RunCard({ result }) {
 }
 
 function DeliveryCard({ result }) {
-  const { current, pending, versions, run, busy, change } = useContext(Controls);
+  const { current, pending, versions, run, busy, mode, change } = useContext(Controls);
   const editable = current?.version === result.version && current?.plan?.id === result.planId;
   const plan = editable ? current.plan : versions?.find(v => v.version === result.version && v.plan?.id === result.planId)?.plan;
   const source = result.source || (plan && referenceFor(plan));
@@ -103,7 +115,7 @@ function DeliveryCard({ result }) {
       <p>{suggestionDetails[result.suggestion]}</p>
       {source && <p className="sc-source">Design reference · {source}</p>}
       <button type="button" className="sc-primary" disabled={!editable || busy || Boolean(pending) || active(run?.status)}
-        onClick={() => change(result)}>Apply change · {result.suggestion}</button>
+        onClick={() => change(result)}>{mode === "guide" ? "Plan change" : "Apply change"} · {result.suggestion}</button>
     </>}
   </section>;
 }
@@ -118,7 +130,7 @@ function Attachment({ removable }) {
   </AttachmentPrimitive.Root>;
 }
 
-function Surface({ runtime, refs, selectedIds, project, run, busy, report, storageError, mode, setMode }) {
+function Surface({ runtime, refs, selectedIds, project, run, busy, report, storageError, mode, setMode, cancelQuestion }) {
   const [placement, setPlacement] = useState(() => read("placement", { side: "right", open: false }));
   const input = useRef(null);
   const launcher = useRef(null);
@@ -185,7 +197,9 @@ function Surface({ runtime, refs, selectedIds, project, run, busy, report, stora
             <button key={value} type="button" disabled={busy} aria-pressed={mode === value}
               onClick={() => setMode(value)}>{label}</button>)}
         </div>
-        <p className="sc-mode-hint">{mode === "guide" ? "Review the plan before building." : "Build as soon as the brief is clear."}</p>
+        <p className="sc-mode-hint">{mode === "guide" ? "Review the current design and ask what’s missing before building." : "Build as soon as the brief is clear."}</p>
+        {mode === "guide" && project.guideQuestion && <button type="button" disabled={busy}
+          onClick={cancelQuestion}>Cancel question</button>}
         <div className="sc-context">
           <button type="button" disabled={!missing.length || busy} onClick={async () => {
             for (const note of missing) await attach(note.id, note.title || note.name || note.id, note.observation || note.body || note.title || note.id);
@@ -268,14 +282,16 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
   }
 
   async function stage(text, ids, userMessage, attachments = []) {
-    append("user", userMessage, { attachments, request: true });
-    const { message, plan } = await onBrief(text, ids);
+    const userId = uid();
+    append("user", userMessage, { id: userId, attachments, request: true });
+    const { message, plan, question, answerTo } = await onBrief(text, ids, { mode });
+    if (answerTo) setMessages(list => list.map(entry => entry.id === userId ? { ...entry, answerTo } : entry));
     const reply = message || plan?.mechanism || (plan ? "Plan ready." : "What would you like to clarify?");
     const content = [textPart(reply)];
     if (plan?.mechanism && !reply.includes(plan.mechanism)) content.push(textPart(plan.mechanism));
     const callId = uid();
     if (plan) content.push(tool("proposeDesign", callId, { ...plan, revision: Boolean(project.current && !project.startFresh) }));
-    append("assistant", content, { response: true });
+    append("assistant", content, { response: true, questionId: question?.id });
     return { plan, callId };
   }
 
@@ -294,10 +310,25 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
         current?.version !== delivery.version || current?.plan?.id !== delivery.planId) return;
     return perform(async () => {
       const { plan, callId } = await stage(delivery.suggestion, current.plan.referenceIds || [],
-        "Apply change · " + delivery.suggestion + " · v" + delivery.version);
-      if (plan) await executePlan(callId, plan.direction);
+        (mode === "guide" ? "Plan change" : "Apply change") + " · " + delivery.suggestion + " · v" + delivery.version);
+      if (plan && mode === "build") await executePlan(callId, plan.direction);
     });
   }
+
+  function cancelQuestion() {
+    return perform(async () => {
+      await onCancel();
+      append("assistant", "Cancelled that question. The current design is unchanged.");
+    });
+  }
+
+  useEffect(() => {
+    const question = project.guideQuestion;
+    if (!question?.id || busy) return;
+    setMessages(list => list.some(message => message.questionId === question.id) ? list : [...list, {
+      id: uid(), role: "assistant", content: [textPart(question.message)], response: true, questionId: question.id,
+    }]);
+  }, [project.guideQuestion, busy]);
 
   useEffect(() => {
     const plan = project.pending;
@@ -342,8 +373,8 @@ function Conversation({ refs = [], selectedIds = [], project = {}, run, onBrief,
     onNew: message => brief(message.content.filter(p => p.type === "text").map(p => p.text).join("\n").trim(), message.attachments),
   });
   return <AssistantRuntimeProvider runtime={runtime}>
-    <Controls.Provider value={{ build, eligible, current: project.startFresh ? null : project.current, pending: project.pending, versions: project.versions, busy, run, onCancel, onRetry, perform, report, change }}>
-      <Surface {...{ runtime, refs, selectedIds: Array.from(selectedIds), project, run, busy, report, storageError, mode, setMode }}/>
+    <Controls.Provider value={{ build, eligible, current: project.startFresh ? null : project.current, pending: project.pending, versions: project.versions, busy, run, onCancel, onRetry, perform, report, mode, change }}>
+      <Surface {...{ runtime, refs, selectedIds: Array.from(selectedIds), project, run, busy, report, storageError, mode, setMode, cancelQuestion }}/>
     </Controls.Provider>
   </AssistantRuntimeProvider>;
 }

@@ -30,9 +30,9 @@ export function inspectPreview(html, width, signal) {
       const started = performance.now();
       const checkLayout = () => {
         if (innerWidth !== width) { requestAnimationFrame(checkLayout); return; }
-        const control = document.querySelector('[data-primary]');
+        const control = [...document.querySelectorAll('[data-primary]')].find(node => node.getClientRects().length);
         let problem = '';
-        if (!document.querySelector('h1')) problem = 'Missing page heading';
+        if (![...document.querySelectorAll('h1')].some(node => node.getClientRects().length)) problem = 'Missing page heading';
         else if (!control || !control.getBoundingClientRect().height || control.disabled) problem = 'Primary control unavailable at ' + width + 'px';
         else if (document.documentElement.scrollWidth > innerWidth + 1) problem = 'Horizontal overflow at ' + width + 'px';
         if (problem && performance.now() - started < 1200) { requestAnimationFrame(checkLayout); return; }

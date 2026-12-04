@@ -109,20 +109,89 @@ try {
     await scenario('finish a new design with an expired studio session', width, staleUrl,
       async ({ page, button, preview, delivery, responds, send }) => {
         if (width < 700) await button('Build end-to-end').click();
-        const artifact = responds('/artifact-build');
+        // Guide inspects and builds locally even with a stale session. The
+        // automatic path still exercises the server-401 compile fallback.
+        const artifact = width < 700 ? responds('/artifact-build') : null;
+        const localPaths = [];
+        if (!artifact) page.on('request', request => {
+          const path = new URL(request.url()).pathname;
+          if (['/studio-plan', '/reference-search', '/artifact-build'].includes(path)) localPaths.push(path);
+        });
         await send('A landing page called Needle Drop');
         if (width > 700) {
           await expect(page.getByLabel('Proposed plan').getByText('Needle Drop', { exact: true })).toBeVisible();
           await expect(delivery).toHaveCount(0);
           await button('Build plan').click();
         }
-        assert.equal((await artifact).status(), 401, 'The server must reject the stale credential for compilation too');
+        if (artifact) assert.equal((await artifact).status(), 401, 'The server must reject the stale credential for compilation too');
         await expect(delivery.getByText('Needle Drop · v1', { exact: true })).toBeVisible();
         await expect(preview.getByRole('heading', { name: 'Needle Drop', exact: true })).toBeVisible();
         await page.reload();
         await expect(preview.getByRole('heading', { name: 'Needle Drop', exact: true })).toBeVisible();
+        assert.deepEqual(localPaths, [], 'Guide must not send project HTML or content to plan, retrieval, or build routes');
+      });
+
+    await scenario('guide a clarification from the working design through reload and approval', width, studioUrl,
+      async ({ page, button, preview, delivery, send }) => {
+        await send('A landing page called Sleeve Room');
+        await button('Build plan').click();
+        await expect(preview.getByRole('heading', { name: 'Sleeve Room', exact: true })).toBeVisible();
+        await send('Change the heading');
+        const log = page.getByLabel('Design conversation');
+        await expect(log.getByText(/What should the heading.*Sleeve Room/)).toBeVisible();
+        await expect(preview.getByRole('heading', { name: 'Sleeve Room', exact: true })).toBeVisible();
+        await expect(delivery).toHaveCount(1);
+
+        await page.reload();
+        await expect(log.getByText(/What should the heading.*Sleeve Room/)).toBeVisible();
+        await send('Late Night Records');
+        const active = page.getByLabel('Proposed plan').filter({ hasText: 'Late Night Records' });
+        await expect(active.getByText(/Read v1 locally.*Sleeve Room/)).toBeVisible();
+        await expect(preview.getByRole('heading', { name: 'Sleeve Room', exact: true })).toBeVisible();
+        await active.getByRole('button', {name: 'Apply plan', exact: true}).click();
+        await expect(preview.getByRole('heading', { name: 'Late Night Records', exact: true })).toBeVisible();
+        await expect(delivery).toHaveCount(2);
+        await send('Change the heading');
+        await expect(log.getByText(/What should the heading.*Late Night Records/)).toBeVisible();
+        await button('Cancel question').click();
+        await expect(log.getByText(/Cancelled that question/)).toBeVisible();
+        await expect(preview.getByRole('heading', { name: 'Late Night Records', exact: true })).toBeVisible();
+        await expect(delivery).toHaveCount(2);
       });
   }
+
+  await scenario('pick a page and write its actual introduction in the conversation', 1440, studioUrl,
+    async ({ page, button, preview, delivery, send }) => {
+      await button('Dismiss companion').click();
+      await page.getByLabel('Pages to generate').selectOption('3');
+      await button('Write a brief').click();
+      await send('A festival landing page called Longwave');
+      await button('Build plan').click();
+      await expect(preview.getByRole('heading', { name: 'Longwave', exact: true })).toBeVisible();
+      const otherPage = await preview.locator('#site-resources').innerHTML();
+      const home = await preview.locator('#site-home').innerHTML();
+
+      await send('Make the site clearer');
+      const log = page.getByLabel('Design conversation');
+      await expect(log.getByText(/Which part.*Home hero.*Overview.*Resources/)).toBeVisible();
+      await send('The Overview page');
+      await expect(log.getByText(/What should change on.*Overview/)).toBeVisible();
+      await send('Change the introduction');
+      await expect(log.getByText(/What exact introduction.*Overview/)).toBeVisible();
+      await page.reload();
+      await expect(log.getByText(/What exact introduction.*Overview/)).toBeVisible();
+      await send('Local artists, neighborhood venues, and one night of original music.');
+      const active = page.getByLabel('Proposed plan').filter({ hasText: /Read v1 locally.*Overview/ });
+      await expect(active).toBeVisible();
+      await expect(delivery).toHaveCount(1);
+      await active.getByRole('button', { name: 'Apply plan', exact: true }).click();
+      await expect(delivery).toHaveCount(2);
+      await button('Dismiss companion').click();
+      await page.getByLabel('Edit only this page').selectOption('details');
+      await expect(preview.getByText(/Local artists, neighborhood venues, and one night of original music/)).toBeVisible();
+      assert.equal(await preview.locator('#site-home').innerHTML(), home);
+      assert.equal(await preview.locator('#site-resources').innerHTML(), otherPage);
+    });
 
   await scenario('report failed verification and retry the approved alternate direction', 1440, studioUrl,
     async ({ page, button, preview, delivery, send }) => {

@@ -142,7 +142,7 @@ test('a motion reference selects an original disclosure treatment', () => {
   assert.deepEqual(plan.referenceIds, [ref.id]);
   assert.match(plan.mechanism, /Reading transition.*when its entry opens/);
   const html = compileArtifact(plan);
-  assert.match(html, /<body class="editorial reveal">/);
+  assert.match(html, /<body class="editorial reveal"(?: |>)/);
   assert.ok(!html.includes(ref.artwork));
 });
 

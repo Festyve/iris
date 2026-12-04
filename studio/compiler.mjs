@@ -1,3 +1,8 @@
+import { renderSitePages, requestedPage, siteCSS, siteNavigation, siteRoutes } from './site-pages.mjs';
+import { composeVisual, visualTokens } from './composition.mjs';
+import { compositionCSS } from './composition-css.mjs';
+import { normalizeArtDirection } from './art-direction.mjs';
+
 // Pure, browser-compatible planning and compilation. Only enumerated decisions reach CSS.
 const profiles = {
   music: {
@@ -113,7 +118,9 @@ function revise(previous, brief, direction) {
   const layout = /^(?:(?:switch|change|set)(?: the (?:layout|direction))? to |use |make it )?(?:the |an? )?(editorial|index)(?: layout| direction)?$/i.exec(request);
   const color = /^(?:(?:set|change|make|use)(?: the)?(?: accent(?: colou?r)?| colou?r| palette| it)?(?: to)? )?(#[a-f\d]{6}|[a-z]+)(?: accent)?$/i.exec(request)?.[1].toLowerCase();
   const control = /^(add|enable|show|remove|disable|hide) (?:the |a )?(search|filters?)(?: bar)?$/i.exec(request);
-  if (rename && namedTitle(rename[1])) p.title = namedTitle(rename[1]);
+  const intro = /^(?:set|change) (?:the )?(?:page )?(?:intro|introduction|summary) to\s+(.+)$/i.exec(request);
+  if (intro && clean(intro[1],300)) p.intro = clean(intro[1],300);
+  else if (rename && namedTitle(rename[1])) p.title = namedTitle(rename[1]);
   else if (layout) p.direction = layout[1].toLowerCase();
   else if (color && (Object.hasOwn(palettes, color) || color.startsWith('#'))) p.accent = palettes[color] ?? color;
   else if (control && p.kind === 'app') p[control[2].toLowerCase().startsWith('filter') ? 'filter' : 'search'] = /^(add|enable|show)$/i.test(control[1]);
@@ -126,7 +133,7 @@ function revise(previous, brief, direction) {
 export function planBuild({ brief, refs = [], previous = null, direction } = {}) {
   brief = clean(brief, 2400);
   if (direction != null && !directions.includes(direction)) throw new RangeError('Choose editorial or index.');
-  if (previous) return revise(previous, brief, direction);
+  if (previous) return withComposition(revise(previous, brief, direction), refs, previous);
   if (!brief) throw new TypeError('Describe the page or application to build.');
   const kind = /\b(landing|homepage|home page)\b/i.test(brief) ? 'landing'
     : /\b(app|application|dashboard|tracker|manager|workspace|tool|organizer|catalog|directory)\b/i.test(brief) ? 'app' : 'landing';
@@ -150,12 +157,34 @@ export function planBuild({ brief, refs = [], previous = null, direction } = {})
   }
   p.search = kind === 'app' && (/\bsearch/i.test(brief) || p.decisions.some(d => d.feature === 'search'));
   p.filter = kind === 'app' && (/\bfilter/i.test(brief) || p.decisions.some(d => d.feature === 'filter'));
-  return finish(p);
+  return withComposition(finish(p), refs);
+}
+
+export function withComposition(plan, refs, previous) {
+  if (plan.visual) return plan;
+  const visual = composeVisual(plan, refs, previous);
+  return { ...plan, visual, accent: previous ? plan.accent : visual.accent };
 }
 
 const runtime = `(() => {
   const byId = id => document.getElementById(id);
   for (const link of document.querySelectorAll('a[href^="#"]')) {
+    if (link.hasAttribute?.('data-native-route')) {
+      // Relative fragments in srcdoc may resolve against the Studio URL.
+      // Standalone (file/HTTP) exports keep normal browser fragment history.
+      if (location.protocol === 'about:') link.addEventListener('click', event => {
+        const id = link.getAttribute('href').slice(6);
+        const target = byId('site-' + id);
+        if (!target) return;
+        event.preventDefault();
+        document.body.dataset.sitePage = id;
+        const heading = target.querySelector('h1');
+        heading.tabIndex = -1;
+        heading.focus();
+        target.scrollIntoView({block:'start'});
+      });
+      continue;
+    }
     link.addEventListener('click', event => {
       const target = byId(link.hash.slice(1));
       if (!target) return;
@@ -236,7 +265,7 @@ const runtime = `(() => {
 })();`;
 
 // Host this document with <iframe sandbox="allow-scripts" srcdoc="…">.
-const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-xvHGW/7JIZ/9ypXmEnEk2SlqukI4cc6ns7W8JJfT+8k='";
+const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-bMnUqegXfdM6tuYaKs6ZAn7LfKqpXR5pZhKx/qgWXXg='";
 const style = `
 *{box-sizing:border-box}
 :root{color-scheme:light;font:16px/1.55 system-ui,sans-serif;color:#22251e;background:#f8f6ee}
@@ -317,12 +346,35 @@ const composer = `<details><summary class="action" data-primary>Add an entry</su
 <label>Entry title<input id="new-entry" maxlength="120" autocomplete="off"></label><button type="button" id="add">Add to list</button></div>
 <small>Entries and shortlist selections stay in this preview session.</small></details>`;
 
-export function compileArtifact(plan) {
-  const { title, kind, direction, accent, profile } = plan;
+export function compileArtifact(plan, {previewPage = 'home'} = {}) {
+  const { title, kind, accent, profile } = plan;
+  const direction = plan.siteHomeDirection || plan.direction;
+  const multiPage = siteRoutes(plan).length > 1;
+  const activePage = requestedPage(plan,previewPage);
+  const homeAttrs = multiPage ? ' id="site-home" class="site-route"' : '';
+  const bodyAttrs = multiPage ? ' data-site-page="' + activePage + '"' : '';
   if (!directions.includes(direction) || !['app','landing'].includes(kind) ||
       !Object.hasOwn(profiles,profile) || typeof accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(accent) ||
       !clean(title,100)) throw new TypeError('Invalid artifact plan.');
-  const content = profiles[profile];
+  const art = normalizeArtDirection(plan.artDirection);
+  const baseContent = profiles[profile];
+  const content = art ? {
+    ...baseContent, section: art.section, intro: art.support,
+    entries: art.entries.map(row => [row.title, row.detail]),
+  } : baseContent;
+  const subpages = multiPage ? renderSitePages(plan,content,art?.pages) : '';
+  const composition = plan.visual || (art ? composeVisual(plan) : null);
+  const design = composition ? visualTokens({ ...composition, accent }) : null;
+  const lead = art && art.lead.toLowerCase() !== title.toLowerCase()
+    ? '<p class="art-lead">' + escape(art.lead) + '</p>' : '';
+  const layout = design ? ' data-composition="' + design.family + '" data-scheme="' + design.scheme
+    + '" data-density="' + design.density + '" data-contrast="' + design.contrast + '" data-hierarchy="' + design.hierarchy
+    + '" data-hero="' + design.hero + '" data-type="' + design.type + '" data-story="' + design.story + '"' : '';
+  const colors = design ? ';--paper:' + design.background + ';--ink:' + design.ink + ';--panel:' + design.panel : '';
+  const motif = design && design.hero !== 'workbench' ? '<figure aria-hidden="true" class="visual-motif ' + design.motif + '" data-frame="' + design.framing + '"><span></span><span></span><span></span></figure>' : '';
+  const navigation = design && design.index !== 'none'
+    ? '<nav class="composition-index" aria-label="Page index" data-pattern="' + design.index + '"><a href="#collection">01 / ' + escape(content.section) + '</a>'
+      + content.entries.slice(0,2).map(([name],i) => '<a href="#entry-' + i + '">0' + (i+2) + ' / ' + escape(name) + '</a>').join('') + '</nav>' : '';
   const has = feature => plan.decisions.some(d => d.feature === feature);
   const app = kind === 'app';
   const eligibility = !app && profile === 'program' && has('eligibility');
@@ -330,15 +382,16 @@ export function compileArtifact(plan) {
   const controls = app ? `<div class="tools">${plan.search ? '<label>Search entries<input id="search" type="search"></label>' : ''}${plan.filter ? '<label><input type="checkbox" id="only-saved"> Shortlisted only</label>' : ''}<output id="result" aria-live="polite"></output></div>` : '';
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(title)}</title><style>:root{--accent:${accent};--on-accent:${readableInk(accent)}}${style}</style></head>
-<body class="${direction}${has('display') ? ' display' : ''}${has('reveal') ? ' reveal' : ''}"><main>
-<header><span>${content.label}</span>${has('contents') ? `<a href="#collection">${content.section} ↓</a>` : ''}</header>
+<title>${escape(title)}</title><style>:root{--accent:${accent};--on-accent:${readableInk(accent)}${colors}}${style}${design ? compositionCSS : ''}${multiPage ? siteCSS : ''}</style></head>
+<body class="${direction}${has('display') ? ' display' : ''}${has('reveal') ? ' reveal' : ''}"${layout}${bodyAttrs}>${siteNavigation(plan)}<main${homeAttrs}>
+<header><span>${content.label}</span>${!navigation && has('contents') ? `<a href="#collection">${escape(content.section)} ↓</a>` : ''}</header>
+${navigation}
 <div class="page"><section class="hero"><h1>${escape(title)}</h1>
-<p>${content.intro}</p>${eligibility ? '<p class="eligibility"><strong>Who it’s for</strong><br>Founders working on a startup idea or early product.</p>' : ''}${action}
-${direction === 'editorial' && !app ? `<nav class="contents" aria-label="${content.section}">${content.entries.map(([name],i) => `<a href="#entry-${i}">${escape(name)}</a>`).join('')}</nav>` : ''}</section>
-<section id="collection" tabindex="-1" aria-labelledby="section-title"><div class="band"><h2 id="section-title">${content.section}</h2>${app ? '<small>Session notebook</small>' : ''}</div>
+${lead}<p>${escape(plan.intro || content.intro)}</p>${eligibility ? '<p class="eligibility"><strong>Who it’s for</strong><br>Founders working on a startup idea or early product.</p>' : ''}${action}
+${direction === 'editorial' && !app && !navigation ? `<nav class="contents" aria-label="${escape(content.section)}">${content.entries.map(([name],i) => `<a href="#entry-${i}">${escape(name)}</a>`).join('')}</nav>` : ''}${motif}</section>
+<section id="collection" tabindex="-1" aria-labelledby="section-title"><div class="band"><h2 id="section-title">${escape(content.section)}</h2>${app ? '<small>Session notebook</small>' : ''}</div>
 ${controls}<ol id="entries">${content.entries.map(([name,note],i) => entry(name,note,app,!i && has('preview'),i)).join('')}</ol>
-${app ? `<template id="entry-template">${entry('', 'Added in this session.', true, false)}</template>` : ''}</section></div></main><script>${runtime}</script></body></html>`;
+${app ? `<template id="entry-template">${entry('', 'Added in this session.', true, false)}</template>` : ''}</section></div></main>${subpages}<script>${runtime}</script></body></html>`;
 }
 
 export function verifyArtifact(html, plan) {

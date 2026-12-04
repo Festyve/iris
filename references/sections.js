@@ -69,7 +69,32 @@ const VaultSections = (() => {
       section.x=point.x;section.y=point.y;section.setPluginData(OWNER,r.design);
       section.fills=[solid('#26292F')];
     }
+    const original=r.doc.reference.mode==='figma-original';
+    // A scoped content change never moves another page's frames.
+    if(original && r.prev && current===section) return section;
     for(const n of [...section.children]) if(n.getPluginData('iris-detail')) n.remove();
+    if(original) {
+      const byId=new Map(r.doc.screens.map(s=>[s.id,s]));
+      const rows=new Map();
+      for(const frame of frames) {
+        const spec=byId.get(frame.getPluginData('iris-screen'));
+        if(!spec) continue;
+        if(!rows.has(spec.pageKey)) rows.set(spec.pageKey,[]);
+        rows.get(spec.pageKey).push({frame,spec});
+      }
+      let y=margin,widest=0;
+      for(const row of rows.values()) {
+        let x=margin;
+        for(const {frame,spec} of row) {
+          caption(section,spec.pageLabel+' / Editable '+spec.device.toLowerCase(),x,y,r.fonts[600]);
+          section.appendChild(frame);frame.x=x;frame.y=y+heading;x+=frame.width+gap;
+        }
+        widest=Math.max(widest,x-gap);
+        y+=heading+Math.max(...row.map(({frame})=>frame.height))+gap;
+      }
+      section.resizeWithoutConstraints(widest+margin,y-gap+margin);
+      return section;
+    }
     let sample=section.children.find(n=>n.getPluginData('iris-capture'));
     if(!sample && r.captureHash) {
       sample=figma.createFrame();sample.name='Desktop reference';sample.resize(1440,900);
