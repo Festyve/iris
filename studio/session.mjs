@@ -23,10 +23,13 @@ export async function studioRequest(key, path, body, signal) {
   return data;
 }
 
-export async function withLocalRecovery(remote, local, report) {
+export async function withLocalRecovery(remote, local, report, { allowExpiredSession = false } = {}) {
   try { return await remote(); }
   catch (error) {
-    if (!(error instanceof TypeError || error.status === 429 || error.status >= 500)) throw error;
+    if (error?.name === "AbortError") throw error;
+    const transient = error instanceof TypeError || error.status === 429 || error.status >= 500;
+    const expired = allowExpiredSession && error.status === 401;
+    if (!transient && !expired) throw error;
     report(error.message);
     return local();
   }

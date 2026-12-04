@@ -145,3 +145,12 @@ test('a motion reference selects an original disclosure treatment', () => {
   assert.match(html, /<body class="editorial reveal">/);
   assert.ok(!html.includes(ref.artwork));
 });
+
+test('choosing another direction on approval overrides a requested revision layout', () => {
+  const previous = initial('A landing page called Archive');
+  const brief = 'Switch to the index layout';
+  assert.equal(planBuild({ previous, brief }).direction, 'index');
+  const approved = planBuild({ previous, brief, direction: 'editorial' });
+  assert.equal(approved.direction, 'editorial');
+  assert.match(compileArtifact(approved), /<body class="editorial/);
+});

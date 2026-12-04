@@ -101,19 +101,19 @@ function Studio({ initial }) {
   modelMode.current = useModel;
   const controller = useRef(null);
   if (!controller.current) controller.current = projectController(initial, { save: saveProject, notify: setProject,
-    retrieve: (items, brief, pinned, runId) => {
+    retrieve: (items, brief, pinned, runId, signal) => {
       if (!session.current || !tracing.current) return retrieve(items,brief,pinned);
       const sources = items.map(({id,title,tags,observation,adaptation})=>({id,title,tags,observation,adaptation}));
       const data = {refs:sources,brief,pinned,runId};
       if (new Blob([JSON.stringify(data)]).size > 170000) return retrieve(items,brief,pinned);
-      return withLocalRecovery(() => studioRequest(session.current,'/reference-search',data).then(r=>r.matches),
-        () => retrieve(items,brief,pinned), reason => setProblem('Ranked references locally. ' + reason));
+      return withLocalRecovery(() => studioRequest(session.current,'/reference-search',data,signal).then(r=>r.matches),
+        () => retrieve(items,brief,pinned), reason => setProblem('Ranked references locally. ' + reason), { allowExpiredSession: true });
     }, planBuild: options => withLocalRecovery(() => makePlan(options, key, modelMode.current),
-      () => makePlan(options, key, false), reason => setProblem('Planned locally. ' + reason)), compile: async plan => session.current
-      ? await withLocalRecovery(() => studioRequest(session.current, '/artifact-build', {plan}).then(r=>r.html),
-        () => compileArtifact(plan), reason => setProblem('Compiled locally. ' + reason)) : compileArtifact(plan), async verify(html, plan) {
+      () => makePlan(options, key, false), reason => setProblem('Planned locally. ' + reason), { allowExpiredSession: true }), compile: async (plan, signal) => session.current
+      ? await withLocalRecovery(() => studioRequest(session.current, '/artifact-build', {plan}, signal).then(r=>r.html),
+        () => compileArtifact(plan), reason => setProblem('Compiled locally. ' + reason), { allowExpiredSession: true }) : compileArtifact(plan), async verify(html, plan, signal) {
       const checks = verifyArtifact(html, plan);
-      for (const width of [390, 1024]) checks.push(await inspectPreview(html, width));
+      for (const width of [390, 1024]) checks.push(await inspectPreview(html, width, signal));
       return checks;
     } });
   const studio = controller.current;
@@ -143,8 +143,8 @@ function Studio({ initial }) {
   const onRetry = async () => {
     try {
       const state = studio.read();
-      const { plan } = await onBrief(state.run.brief, state.pending?.pinned || []);
-      if (plan) return await onBuild(plan.direction);
+      const { plan } = await onBrief(state.run.brief, state.run.pinned || state.pending?.pinned || []);
+      if (plan) return await onBuild(state.run.approvedDirection || plan.direction);
     } catch (e) { error(e); }
   };
   const sample = !current;

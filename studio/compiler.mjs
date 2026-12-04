@@ -118,7 +118,8 @@ function revise(previous, brief, direction) {
   else if (color && (Object.hasOwn(palettes, color) || color.startsWith('#'))) p.accent = palettes[color] ?? color;
   else if (control && p.kind === 'app') p[control[2].toLowerCase().startsWith('filter') ? 'filter' : 'search'] = /^(add|enable|show)$/i.test(control[1]);
   else if (!(direction && (!request || request === previous.brief))) throw new RangeError('Unsupported revision. Try “Set title to Field Notes”, “Make the accent blue”, “Switch to the index layout”' + (p.kind === 'app' ? ', “Add search”, or “Remove filter”.' : '.'));
-  if (direction && !layout) p.direction = direction;
+  // The layout selected on the approval card is the final direction.
+  if (direction) p.direction = direction;
   return finish(p);
 }
 

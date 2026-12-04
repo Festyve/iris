@@ -85,14 +85,14 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
       await write(p => ({ ...p, clarification: text, pending: null, run: stopped(p.run, 'New brief') }));
       return { message: 'Should this be a landing page with one primary action, or an app where people work with a list?', plan: null };
     }
-    const run = createRun(request);
+    const pinned = [...new Set([...state.selectedIds, ...attachedIds])];
+    const run = { ...createRun(request), pinned };
     active = run.id;
     planning = new AbortController();
     try {
-      const pinned = [...new Set([...state.selectedIds, ...attachedIds])];
       await write(p => ({ ...p, clarification: '', pending: null, run }));
       await task(run.id, 'references', 'running');
-      const matches = await retrieve(refs, request, [...new Set([...pinned, ...(previous?.referenceIds || [])])],run.id);
+      const matches = await retrieve(refs, request, [...new Set([...pinned, ...(previous?.referenceIds || [])])], run.id, planning.signal);
       await task(run.id, 'references', 'succeeded', { detail: matches.map(m => m.title).join(', ') || 'No matching references' });
       await task(run.id, 'design', 'running');
       const sources = matches.map(m => refs.find(ref => ref.id === m.id));
@@ -114,25 +114,32 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
 
   async function build(direction, refs) {
     const proposal = state.pending;
-    if (!proposal || state.run.status !== 'queued') return null;
+    if (!proposal || state.run?.status !== 'queued' || state.run.id !== proposal.id) return null;
     const runId = proposal.id;
     if (active === 'building:' + runId) return null;
     // Claim immediately so double-clicks cannot execute the writer twice.
     if (active && active !== runId) return null;
     active = 'building:' + runId;
     const token = active;
+    // A queued proposal may be restored after reload, without its original controller.
+    const execution = new AbortController();
+    planning = execution;
     try {
+      await write(p => {
+        check(token);
+        return { ...p, run: { ...p.run, approvedDirection: direction || proposal.direction } };
+      });
       await task(token, 'implementation', 'running');
       let plan = proposal;
       if (direction && direction !== proposal.direction) {
         const previous = state.versions.find(v => v.version === proposal.baseVersion)?.plan;
         const sources = proposal.matches.map(m => refs.find(r => r.id === m.id)).filter(Boolean);
-        plan = { ...proposal, ...await planBuild({ brief: proposal.request, refs: sources, previous, direction, signal: planning?.signal }), id: runId, request: proposal.request, matches: proposal.matches, pinned: proposal.pinned, baseVersion: proposal.baseVersion };
+        plan = { ...proposal, ...await planBuild({ brief: proposal.request, refs: sources, previous, direction, signal: execution.signal }), id: runId, request: proposal.request, matches: proposal.matches, pinned: proposal.pinned, baseVersion: proposal.baseVersion };
       }
-      const html = await compile(plan);
+      const html = await compile(plan, execution.signal);
       await task(token, 'implementation', 'succeeded', { detail: html.length + ' characters generated' });
       await task(token, 'verification', 'running');
-      const checks = await verify(html, plan);
+      const checks = await verify(html, plan, execution.signal);
       check(token);
       const version = (state.versions.at(-1)?.version || 0) + 1;
       const artifact = { version, id: crypto.randomUUID(), path: 'versions/' + version + '/index.html',
@@ -152,6 +159,7 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
       return null;
     } finally {
       if (active === token) active = null;
+      if (planning === execution) planning = null;
     }
   }
   function cancel(reason = 'Cancelled by designer') {

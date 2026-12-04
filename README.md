@@ -217,7 +217,7 @@ Open **http://localhost:4739/studio/**. For server-backed features, use the priv
 4. Ask `Set title to Founder Field Notes` and apply the plan. Download the self-contained HTML, reload the page or restore an earlier version.
 5. For an app, use **New design** and try `Build a searchable app named "Field Index" for design references`. Add an entry and shortlist it. The studio saves the generated artifact. Entries typed inside its demo preview last for that preview session.
 
-Local planning uses bounded rules, two compositions and a set of subject profiles. Gemini can choose a structured design plan when the server has `GEMINI_API_KEY`. The compiler produces the HTML, checks it, and renders it in isolated frames at 390 and 1024 pixels before saving a version. A failed or cancelled run keeps the previous deliverable.
+Local planning uses bounded rules, two compositions and a set of subject profiles. Gemini can choose a structured design plan when the server has `GEMINI_API_KEY`. The compiler produces the HTML, checks it, and renders it in isolated frames at 390 and 1024 pixels before saving a version. A failed or cancelled run keeps the previous deliverable. Retry preserves the approved layout and pinned references; it does not overwrite the last good version. Entries you add inside an exported tracker are session-only, not an account-backed database.
 
 **Talk to your repository** uses a private ElevenAgents WebSocket session. Its six client tools can inspect this project, propose and build a design, cancel a run, dispatch a Codevisor worktree task and read its result. The server signs sessions with `ELEVENLABS_API_KEY` and `ELEVENLABS_STUDIO_AGENT_ID`. Successful dispatch returns a task ID; the completed task report identifies any code changes or commit.
 
@@ -235,3 +235,7 @@ STUDIO_URL=http://localhost:4739/studio/ npx playwright test tests/vault.browser
 ```
 
 Start the built studio server first for browser checks. The journey script prints its temporary screenshot directory. To use an installed Chrome browser, set `CHROME_CHANNEL=chrome` for that script.
+
+For the two build modes, run `node tests/browser/companion-modes.mjs` against the unauthenticated local Studio URL. It covers clarification, automatic delivery, Guided approval, stale sessions, version restore, retrying the approved layout after a failed render, and adding, shortlisting, searching and exporting entries on desktop and mobile. To also check the older editable-board interface, pass the local **Browser** URL from the server as `IRIS_BROWSER_URL` and run `node tests/browser/legacy-build-modes.mjs`. Both scripts accept `CHROMIUM_EXECUTABLE` for an existing local Chromium. Use a disposable server without provider credentials, and keep the Browser URL and its session fragment private.
+
+The Studio can compile a local artifact even if a stale session is rejected. Protected services such as repository questions still require a current private session. After a successful retry, the delivered version appears both on the canvas and in the companion.
