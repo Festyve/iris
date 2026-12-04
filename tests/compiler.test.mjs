@@ -154,3 +154,15 @@ test('choosing another direction on approval overrides a requested revision layo
   assert.equal(approved.direction, 'editorial');
   assert.match(compileArtifact(approved), /<body class="editorial/);
 });
+
+test('a terse frameworks sales brief gets a specific comparison page', () => {
+  const plan = planBuild({brief:'selling ai agentic frameworks'});
+  assert.equal(plan.kind,'landing');
+  assert.equal(plan.profile,'frameworks');
+  assert.equal(plan.title,'AI Agentic Frameworks');
+  const html=compileArtifact(plan);
+  assert.match(html,/Compare frameworks/);
+  assert.match(html,/Check the integrations/);
+  assert.match(html,/Compare deployment options/);
+  assert.doesNotMatch(html,/Reading room/);
+});

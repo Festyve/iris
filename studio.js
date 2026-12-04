@@ -51,12 +51,16 @@
 
   const sugg = $('suggest'), brief = $('brief');
   const workflow = $('workflow');
-  const original = () => isPlugin && workflow.value === 'original';
+  const original = () => isPlugin
+    ? workflow.value === 'original' || (workflow.value === 'auto' && !$('use-service').checked)
+    : workflow.value === 'auto' && !connected;
   let localReferences = [], referenceRequest = 0, loadingReferences = false;
   if (isPlugin) {
     $('original-workflow').hidden = false;
     workflow.querySelector('[value="vault"]').textContent = 'Vault template';
     workflow.value = 'original';
+  }
+  {
     $('choose-original-images').onclick = () => $('original-images').click();
     $('original-images').onchange = async event => {
       const files = [...event.currentTarget.files];
@@ -112,6 +116,18 @@
       await commitVault(next, (title ? 'Built “' + title + '” from ' : 'Built from ') + (next.reference?.templateLabel || 'a template'));
     } catch (error) { setBusy(false, 'Could not build the template', error.message); }
   }
+  async function buildNamedVault(note) {
+    const normal = name => String(name).toLowerCase().trim().replace(/\s+/g,' ');
+    const value = normal(note);
+    const template = templates.find(item=>[item.id,item.label].some(alias=>normal(alias)===value));
+    if (template) return await buildTemplate(template.id);
+    const match = Websites.match(note);
+    if (match?.exact && (match.named || match.original)) {
+      const next = Websites.build(note,match,true);
+      return await commitVault(next,'Recreated '+next.name+' from the vault');
+    }
+    throw Error('Choose a named vault template from the suggestions, or switch to Original for a new brief.');
+  }
   async function commitVault(next, label) {
     setMode('new');
     nextCapture = null;
@@ -129,9 +145,13 @@
     $('mode').setAttribute('aria-pressed', String(mode === 'edit'));
     $('mode').title = mode === 'edit' ? 'Changing the current design. Click to start a new one.' : 'Starting a new design. Click to change the current one.';
     workflow.hidden = mode === 'edit';
-    const localEdit=isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original';
+    const localEdit=mode==='edit' && doc?.reference?.mode==='figma-original';
     $('original-block').hidden = !original() || mode === 'edit';
+    $('figma-service-option').hidden = !isPlugin || mode === 'edit' || workflow.value !== 'auto';
+    $('library-block').hidden = isPlugin && (mode !== 'new' || workflow.value !== 'vault');
+    $('style-block').hidden = isPlugin && (!connected || original() || workflow.value === 'vault' || localEdit);
     $('original-edit-block').hidden = !localEdit;
+    document.body.classList.toggle('browser-local-composition', !isPlugin && (localEdit || (mode === 'new' && original())));
     if(localEdit) {
       const pages=new Map(doc.screens.map(s=>[s.pageKey,s.pageLabel]));
       const pageSelect=$('original-page-select'), previous=pageSelect.value;
@@ -139,13 +159,17 @@
       if(pages.has(previous))pageSelect.value=previous;
     }
     brief.placeholder = mode === 'edit' ? (localEdit ? 'Change headline to… or Set CTA to…' : 'Describe a change, like “Change headline to Field Notes”')
-      : original() ? 'Describe an original product' : 'Pick a template, or type a name';
+      : original() ? 'e.g. A site for an astronomy club' : isPlugin && workflow.value==='vault'
+        ? 'Choose or name a vault template' : 'Pick a template, or type a name';
     $('build-label').textContent = mode === 'edit' ? 'Apply' : $('workflow').value === 'guided' ? 'Plan' : 'Build';
     brief.setAttribute('aria-label', mode === 'edit' ? 'Describe a change' : 'Describe a product');
     $('prompt').classList.toggle('editing', mode === 'edit');
+    document.body.classList.toggle('figma-editing', isPlugin && mode === 'edit');
+    document.body.classList.toggle('figma-vault', isPlugin && mode === 'new' && workflow.value === 'vault');
     updateNotice();
   }
   workflow.onchange = () => setMode(mode);
+  $('use-service').onchange = () => setMode(mode);
   $('mode').onclick = () => { if (!doc) return; setMode(mode === 'edit' ? 'new' : 'edit'); brief.value = ''; brief.focus(); };
 
   $('gear').onclick = e => { e.stopPropagation(); $('settings').hidden = !$('settings').hidden; if (!$('settings').hidden) $('token').focus(); };
@@ -159,9 +183,9 @@
     return data;
   }
   function updateNotice(problem) {
-    $('template-notice').hidden = canDesign() || (original() && mode === 'new') || (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original');
-    $('notice-title').textContent = 'Connect to Iris';
-    $('notice-text').textContent = problem || 'Open the private browser link printed by node server.mjs, or enter the session key in Settings.';
+    $('template-notice').hidden = canDesign() || (original() && mode === 'new') || (mode==='edit' && doc?.reference?.mode==='figma-original');
+    $('notice-title').textContent = isPlugin ? 'Optional local service' : 'Connect to Iris';
+    $('notice-text').textContent = problem || (isPlugin ? 'This workflow uses the local Iris service. Start it with npm start and enter its session key, or select Original to build offline.' : 'Open the private browser link printed by node server.mjs, or enter the session key in Settings.');
   }
   $('connect-cta').onclick = e => { e.stopPropagation(); $('settings').hidden = false; $('token').focus(); };
   async function connect() {
@@ -174,7 +198,8 @@
       $('ai-state').textContent = 'Connected.' + (service.voice ? ' Voice is on.' : '');
       $('mode-label').textContent = 'Connected';
       $('mic').hidden = !service.voice;
-      if (doc && !busy) setMode('edit');
+      if (isPlugin) document.body.classList.toggle('fig-voice',service.voice);
+      if (doc && !busy) setMode('edit'); else setMode(mode);
       updateNotice();
       $('settings').hidden = true;
       loadProfiles();
@@ -262,7 +287,7 @@
   // While Claude works, the headline counts the seconds so it's clear something is happening.
   let busyTimer = 0, busyHead = '';
   function setBusy(on, head, sub) {
-    for (const control of [brief, profileSel, $('workflow'), $('mode'), $('dice')]) {
+    for (const control of [brief, profileSel, $('workflow'), $('mode'), $('dice'), $('use-service')]) {
       control.disabled = on || (control === profileSel && !profiles.length);
     }
     $('request-status').textContent = head ? [head, sub].filter(Boolean).join(' · ') : '';
@@ -320,16 +345,20 @@
       } catch (error) { setBusy(false, 'Could not build an original', error.message); }
       return;
     }
-    if (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original') {
+    if (mode==='edit' && doc?.reference?.mode==='figma-original') {
       if (pluginState==='starting' || pluginState==='running' || pluginState==='paused') {
         setHead('Wait for the frames', 'Finish or cancel the current build before editing.'); return;
       }
       try {
         setBusy(true, 'Updating the selected page…');
-        const page=$('original-page-select').value, read=await readback();
-        const merged=read?Doc.merge(doc,board,read).doc:doc;
+        const page=$('original-page-select').value, read=isPlugin ? await readback() : null;
+        const scopedIds = new Set(doc.screens.filter(s=>s.pageKey===page).map(s=>s.id));
+        const scopedBoard = {...board,screens:board.screens.filter(s=>scopedIds.has(s.id))};
+        const merged=read?Doc.merge(doc,scopedBoard,read).doc:doc;
         const edited=FigmaOriginal.edit(merged,page,note);
-        const previous=Screens.checkBoard(Doc.compile(merged));
+        // The canvas is still at the last committed geometry, not at a reflow
+        // of the manually merged document. Keep that distinction during the edit.
+        const previous=board;
         setBusy(false);
         commit(edited.doc,edited.label,previous,'Only the selected page changed');
         brief.value='';
@@ -337,9 +366,13 @@
       return;
     }
     if(mode==='new' && $('workflow').value==='vault') {
-      // Typed text builds a random template titled with what was typed. Spoken or automated briefs
-      // (voice agent, bridge) still match the vault by subject.
-      if (!automatic) { await buildTemplate(null, note); return; }
+      // Figma's explicit template workflow resolves the named template. Keep the
+      // historic random-name behavior in the separate legacy browser UI.
+      if (!automatic) {
+        try { if (isPlugin) await buildNamedVault(note); else await buildTemplate(null,note); }
+        catch(error) {setBusy(false,'Could not find that vault template',error.message);}
+        return;
+      }
       try { await commitVault(Websites.build(note), 'Built from “'+note+'”'); }
       catch(error){setBusy(false,'Could not build the vault website',error.message);}
       return;
@@ -408,6 +441,7 @@
     const b = Screens.checkBoard(Doc.compile(nextDoc), true);
     Doc.pin(nextDoc, b);
     doc = nextDoc;
+    if (isPlugin) document.body.classList.add('figma-has-design');
     revisions = prevBoard ? revisions.slice(0, rev + 1) : [];
     revisions.push({doc: nextDoc, board: b, label, note, at: new Date()});
     rev = revisions.length - 1;
@@ -1027,19 +1061,20 @@
     if (m.kind === 'cancelled') {
       pluginState = 'idle'; setPlayIcon();
       if (rev > 0) { revisions = revisions.slice(0, rev); rev--; doc = revisions[rev].doc; board = revisions[rev].board; P = Crew.plan(board, count); t = P.total; status = new Array(P.layers.length).fill(-1); who = status.slice(); lastRow.length = 0; renderHistory(); buildTree(); buildActs(); }
-      else { P = null; doc = null; board = null; revisions = []; rev = -1; renderHistory(); setMode('new'); }
+      else { document.body.classList.remove('figma-has-design'); P = null; doc = null; board = null; revisions = []; rev = -1; renderHistory(); setMode('new'); }
       setHead('Run cancelled', 'Unfinished work was removed from the page.');
     }
     if (m.kind === 'error') { pluginState = 'idle'; setHead('Something went wrong', m.text); setPlayIcon(); }
     if (m.kind === 'key' && m.key && !connected) { $('token').value = m.key; connect(); }
     if (m.kind === 'restore' && m.doc) {
       try {
+        document.body.classList.add('figma-has-design');
         doc = Doc.clean(m.doc); board = Screens.checkBoard(Doc.compile(doc), true);
         revisions = [{doc, board, label: 'Opened from this Figma file'}]; rev = 0; renderHistory();
         P = Crew.plan(board, count); t = P.total; pluginState = 'done';
         status = new Array(P.layers.length).fill(-1); who = new Array(P.layers.length).fill(-1); lastRow.length = 0;
         buildTree(); buildActs(); setMode(canDesign() || doc.reference?.mode==='figma-original' ? 'edit' : 'new');
-        setHead(board.name + ' is on this page', 'Connect Iris (⚙) and describe a change to keep designing.');
+        setHead(board.name + ' is on this page', doc.reference?.mode==='figma-original' ? 'Choose a page and describe a change. No connection needed.' : 'Connect Iris (⚙) and describe a change to keep designing.');
       } catch (err) { /* ignore a stale or foreign document */ }
     }
   });

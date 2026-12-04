@@ -3,6 +3,8 @@ const FigmaOriginal = (() => {
   const roles = ['palette', 'structure', 'detail'];
   const validHex = value => /^#[A-Fa-f0-9]{6}$/.test(value);
   const vocabulary = [
+    {id:'framework',test:/agentic framework|ai (?:agent |agentic )?framework|frameworks? for ai agents/i,name:'Agent Frameworks',action:'Compare frameworks',sections:['Framework catalog','Integrations','Implementation'],sub:'Compare frameworks by orchestration, model support and deployment before choosing a stack.',items:['Agent orchestration','Model integrations','Deployment options']},
+
     {id:'sky', test:/observator|astronom|telescope|stargaz|planetarium/i, name:'Observatory', action:'Plan a viewing', sections:['Observation guide','Sky conditions','Viewing location'], sub:'Choose what to look for and when to look up.', items:['Horizon','Transit','Set']},
     {id:'event', test:/conference|festival|summit|workshop|meetup|event|programme/i, name:'Field Session', action:'View the programme', sections:['Programme','Speakers','Venue'], sub:'Find a session, see who is hosting, and plan your visit.', items:['Arrival','Opening session','Discussion']},
     {id:'market', test:/catalog|market|shop|store|ceramic|furniture|bakery|menu|product|gallery/i, name:'Open Collection', action:'Browse the collection', sections:['New arrivals','The collection','About the makers'], sub:'Browse the collection and find the pieces you want to revisit.', items:['01 / Discover','02 / Compare','03 / Save']},
@@ -45,7 +47,7 @@ const FigmaOriginal = (() => {
     const requested = field(note,'called|named|title|name') ||
       note.match(/\b(?:called|named)\s+([^.!,;\n]{1,44}?)(?=\s+(?:with|for)\b|[.!,;\n]|$)/i)?.[1] || '';
     const shortName = !/\b(?:make|create|design|build|for|with|using)\b/i.test(note) && note.split(/\s+/).length <= 4 ? note : '';
-    const name = cap(requested || shortName || product.name, 42);
+    const name = cap(requested || (product.id==='framework' ? product.name : shortName) || product.name, 42);
     const entries = cap(field(note,'sections?'),200).split(/\s*[,|]\s*/).map(s=>cap(s,38)).filter(Boolean).slice(0,4);
     return {...product, name, sectionNames:entries.length ? [...new Set(entries)] : product.sections,
       headline:cap(field(note,'headline') || name,76),
@@ -64,6 +66,11 @@ const FigmaOriginal = (() => {
     return result;
   }
   const extra = {
+    framework: [
+      ['Framework Catalog','Find a framework that fits your stack.','Compare agent workflows, model integrations and deployment preferences.','Compare options',['Orchestration','Model support','Deployment'],['Single or multi-agent','Cloud or local models','Hosted or self-hosted']],
+      ['Integrations','Check what works with your stack.','Review the boundaries for model providers, tool calling and workflow state.','Review integrations',['Models','Tool calling','Workflow state'],['Provider adapters','Tool interfaces','State and persistence']],
+    ],
+
     sky: [
       ['Observation Guide','Find a target worth following.','Compare horizon, transit and visibility before you head outside.','Choose a target',['Moon','Planets','Deep sky'],['Low horizon','Highest point','Best viewing time']],
       ['Viewing Checklist','Prepare for the next clear night.','A short plan for arriving with the equipment and timing you need.','Review the checklist',['Equipment','Timing','Location'],['Telescope or binoculars','Start time','Meet-up location']],
@@ -151,11 +158,11 @@ const FigmaOriginal = (() => {
       const side = mobile?inner:Math.floor(inner*(ruled?.44:.48));
       const hero=add('hero','frame',id,{w:'fill',layout:mobile?'column':'row',gap:mobile?20:40,align:'start'});
       const intro=add('introduction','frame',hero,{w:mobile?'fill':inner-side-40,gap:mobile?12:18,pad:[mobile?8:40,0,mobile?8:36,0]});
-      text('section-counter',intro,'0'+p.slot+' / ' + (p.slot>1?p.pageLabel.toUpperCase():{sky:'OBSERVATION',event:'PROGRAMME',market:'COLLECTION',work:'WORKSPACE',field:'FIELD GUIDE'}[p.id]),13,700,accent);
+      text('section-counter',intro,'0'+p.slot+' / ' + (p.slot>1?p.pageLabel.toUpperCase():{framework:'AGENT INFRASTRUCTURE',sky:'OBSERVATION',event:'PROGRAMME',market:'COLLECTION',work:'WORKSPACE',field:'FIELD GUIDE'}[p.id]),13,700,accent);
       text('headline',intro,p.headline,mobile?38:67,700);
       text('lead',intro,p.sub,mobile?17:21,400,muted);
       const button=add('primary-action','frame',intro,{w:mobile?'fill':250,layout:'row',align:'center',justify:'between',gap:10,pad:[12,14],fill:ink,r:ruled?5:11});
-      text('action-label',button,p.primary,16,700,bg,{w:mobile?240:184});
+      text('action-label',button,p.primary,16,700,bg,{w:'fill'});
       add('action-arrow','icon',button,{icon:'arrow-right',size:18,color:bg});
       const graphic=add('editable-figure','frame',hero,{w:side,pad:mobile?16:22,gap:14,fill:soft,r:ruled?5:18,stroke:rule,sw:1});
       const artWidth=side-(mobile?32:44);
@@ -187,7 +194,7 @@ const FigmaOriginal = (() => {
         });
         text('index-number-'+i,section,String(i+1).padStart(2,'0'),13,700,accent,{w:30});
         text('index-title-'+i,section,label,mobile?17:24,700,ink,
-          {w:mobile?inner-82:Math.floor((inner-16*(cols-1))/cols)-30});
+          {w:'fill'});
       }
       const foot=add('footer','frame',id,{w:'fill',pad:[12,0,6,0]});
       text('footer-label',foot,p.name+' / Interactive design study',13,600,muted);

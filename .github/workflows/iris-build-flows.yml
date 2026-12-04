@@ -39,23 +39,26 @@ jobs:
         run: |
           set -euo pipefail
           log="$(mktemp)"
-          STUDIO_PORT=4753 node server.mjs >"$log" 2>&1 &
+          STUDIO_PORT=4739 node server.mjs >"$log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true; rm -f "$log"' EXIT
           for _ in {1..30}; do
-            if curl -fsS http://localhost:4753/studio/ >/dev/null 2>&1 && grep -q '^Browser:' "$log"; then break; fi
+            if curl -fsS http://localhost:4739/studio/ >/dev/null 2>&1 && grep -q '^Browser:' "$log"; then break; fi
             sleep 1
           done
-          export STUDIO_URL=http://localhost:4753/studio/
+          export STUDIO_URL=http://localhost:4739/studio/
           export IRIS_BROWSER_URL="$(awk '/^Browser:/{print $2}' "$log")"
           test -n "$IRIS_BROWSER_URL"
           echo "::add-mask::$IRIS_BROWSER_URL"
           echo "::add-mask::${IRIS_BROWSER_URL##*key=}"
+          export IRIS_FIGMA_TEST_KEY="${IRIS_BROWSER_URL##*key=}"
           node tests/browser/companion-modes.mjs
           node tests/browser/web-compositions.mjs
           node tests/browser/vault-image-composition.mjs
           node tests/browser/device-pages.mjs
-          node --test tests/browser/figma-plugin-original.test.cjs
+          node tests/browser/quick-start.mjs
+          node tests/browser/reported-brief.mjs
+          node --test tests/browser/figma-plugin-original.test.cjs tests/browser/figma-plugin-workflows.test.cjs
           node tests/browser/legacy-build-modes.mjs
       - name: Verify clean local startup and restart
         env:

@@ -6,7 +6,7 @@ Three surfaces share the local Iris checkout. A successful build on one does not
 | --- | --- | --- |
 | Iris editable-board app | Local server root, `http://localhost:4739/` | Open editable canvas, guided and automatic board composition, supported local edits, and board export. For tests of authenticated local routes, use the Browser link the server prints. |
 | Browser Studio | `http://localhost:4739/studio/` | Import a local vault snapshot, select references, generate one or more pages, preview device sizes, clarify and approve a scoped change, restore a version, and download offline HTML. |
-| Figma development plugin | Import this repo's `manifest.json` in Figma Desktop | Original composition, editable frames, one or more pages, and selected-page headline/CTA changes within the supported grammar. Install/readback needs real Figma Desktop verification in addition to the mock. |
+| Figma development plugin | Import this repo's `manifest.json` in Figma Desktop | Offline Original and Build End-to-End, editable frames, one or more pages, and selected-page headline/CTA changes within the supported grammar. Native installation and readback are checked separately from panel smoke tests. |
 
 ## Keep these checks separate
 

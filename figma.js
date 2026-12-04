@@ -112,9 +112,18 @@ async function start(m) {
   }
 
   // Board order of every layer, used to keep Figma's stacking order in step.
+  const frozen = new Set();
+  if (prev && m.doc?.reference?.mode === 'figma-original') {
+    const before=new Map(prev.screens.map(screen=>[screen.id,screen]));
+    for(const screen of board.screens) {
+      const old=before.get(screen.id);
+      if(old && found.frames.has(screen.id) && key(old.layers)===key(screen.layers) && old.width===screen.width &&
+        old.height===screen.height && old.background===screen.background) frozen.add(screen.id);
+    }
+  }
   const order = new Map();
   P.screens.forEach(E => { for (let li = E.range[0]; li < E.range[1]; li++) order.set(E.S.id + '/' + P.layers[li].L.id, li); });
-  run = {P, board, prev, design, imageHashes, captureHash, libraryId:m.libraryId, doc: m.doc, dx, dy, fonts, crewLayer, t: 0, speed: m.speed || 1, paused: false, last: Date.now(), lastPost: 0,
+  run = {P, board, prev, design, frozen, imageHashes, captureHash, libraryId:m.libraryId, doc: m.doc, dx, dy, fonts, crewLayer, t: 0, speed: m.speed || 1, paused: false, last: Date.now(), lastPost: 0,
     frames: found.frames, nodes: found.nodes, cache: new Map(), order, cursors: [], cursorScale: 1};
   run.timer = setInterval(step, 70);
   post({kind: 'tick', t: 0, state: 'running'});
@@ -138,6 +147,7 @@ function apply(r, t) {
   const {P, dx, dy} = r;
   P.screens.forEach((E, si) => {
     const S = E.S, st = Crew.screenAt(P, si, t);
+    if(r.frozen.has(S.id))return;
     let f = r.frames.get(S.id);
     if (!st) { if (E.ghost && f && !f.removed) { f.remove(); r.frames.delete(S.id); } return; }
     if (!f || f.removed) {
@@ -148,7 +158,11 @@ function apply(r, t) {
     }
     if (f.name !== S.name && !E.ghost) f.name = S.name;
     const w = Math.max(1, Math.round(st.w)), h = Math.max(1, Math.round(st.h));
-    if (f.width !== w || f.height !== h) f.resize(w, h);
+    if (f.width !== w || f.height !== h) {
+      // Animated frame sizes must not move the already-rendered children.
+      if (r.doc?.reference?.mode === 'figma-original') f.resizeWithoutConstraints(w,h);
+      else f.resize(w,h);
+    }
     const bg = st.paint >= .45 ? st.paintTo : st.paintFrom, c = r.cache.get('screen/' + S.id) || {};
     if (c.bg !== bg) { f.fills = [solid(bg)]; c.bg = bg; r.cache.set('screen/' + S.id, c); }
     if (E.ghost) f.opacity = Math.max(0, st.alpha);
@@ -156,6 +170,13 @@ function apply(r, t) {
       const ref = P.layers[li], ls = Crew.layerAt(P, li, t), id = S.id + '/' + ref.L.id;
       if (!ls) { const n = r.nodes.get(id); if (ref.ghost && n && !n.removed) { n.remove(); r.nodes.delete(id); } continue; }
       if (E.ghost) continue;
+      const exact = r.doc?.reference?.mode === 'figma-original' && t >= P.total && !ref.ghost;
+      if (exact) {
+        // Crew interpolation is presentation. Commit the document geometry and
+        // full text, including layers which rode along with another layer.
+        const L = ref.L;
+        Object.assign(ls,{box:L,layer:L,text:L.text,chars:L.text?.length,color:L.kind==='text'?L.fill:ls.color,final:true,alpha:1});
+      }
       layer(r, f, S, ref, ls, li);
     }
   });
@@ -203,16 +224,32 @@ function layer(r, f, S, ref, ls, li) {
   const b = ls.box, exact = ls.final && ls.alpha === 1;
 
   if (L.kind === 'text') {
-    const T = ls.layer, chars = Math.max(1, ls.chars), stamp = key([ls.text.slice(0, chars), T.size, T.weight, T.lh, T.align, ls.color, exact ? 'final' : [Math.round(b.x), Math.round(b.y), Math.round(b.w)]]);
+    const T = ls.layer, chars = Math.max(1, ls.chars);
+    const original = r.doc?.reference?.mode === 'figma-original';
+    const text = ls.text.slice(0, chars);
+    const geometry = [b.x,b.y,b.w,b.h].map(v=>Math.round(v*100)/100);
+    const stamp = key([text, T.size, T.weight, T.lh, T.align, ls.color, geometry, exact]);
     if (c.text === stamp) return;
     c.text = stamp;
     n.fontName = {family: 'Inter', style: r.fonts[T.weight] || r.fonts[600]};
     n.fontSize = T.size; n.lineHeight = {unit: 'PERCENT', value: T.lh * 100};
     n.letterSpacing = {unit: 'PERCENT', value: T.size >= 28 ? -2 : 0};
     n.textAlignHorizontal = T.align === 'center' ? 'CENTER' : T.align === 'right' ? 'RIGHT' : 'LEFT';
-    n.characters = ls.text.slice(0, chars);
+    if (original) n.textAutoResize = 'WIDTH_AND_HEIGHT';
+    n.characters = text;
     n.fills = [solid(ls.color)];
-    n.x = T.align === 'center' ? b.x + (b.w - n.width) / 2 : T.align === 'right' ? b.x + b.w - n.width : b.x;
+    if (original && exact) {
+      // The portable estimator inserted editable line breaks; native Inter
+      // can still be wider/taller. Measure here before locking the layer box.
+      // Preserve alignment and leave copy editable rather than outlining text.
+      const scale=Math.min(1, Math.max(.01,(b.w-.5)/Math.max(1,n.width)), Math.max(.01,b.h/Math.max(1,n.height)));
+      if (scale < 1) n.fontSize = Math.floor(T.size*scale*100)/100;
+      n.textAutoResize = 'NONE';
+      n.resize(Math.max(.5,b.w),Math.max(.5,b.h));
+      n.x=b.x;
+    } else {
+      n.x = T.align === 'center' ? b.x + (b.w - n.width) / 2 : T.align === 'right' ? b.x + b.w - n.width : b.x;
+    }
     n.y = b.y;
     return;
   }
@@ -296,6 +333,7 @@ function finish(silent) {
   apply(r, r.P.total);
   stop();
   for (const S of r.board.screens) {
+    if(r.frozen.has(S.id))continue;
     const f = r.frames.get(S.id); if (!f || f.removed) continue;
     S.layers.forEach((L, i) => { const n = r.nodes.get(S.id + '/' + L.id); if (n && !n.removed) f.insertChild(Math.min(i, f.children.length - 1), n); });
   }

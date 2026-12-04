@@ -280,7 +280,29 @@ body.thinking .build{background:var(--surface-3);color:var(--text-2)}
 .plugin .original-scope label{flex:1;display:grid;gap:5px}
 .plugin .original-scope select,.plugin #original-page-select{width:100%}
 .plugin .browser-only{display:none!important}
-body:not(.plugin) .plugin-only{display:none!important}
+
+.plugin .top{position:relative;gap:10px;padding:14px}
+.plugin .top .brand{min-width:0}
+.plugin .prompt{order:4;background:var(--surface)}
+.plugin #original-block,.plugin #original-edit-block,.plugin #figma-service-option{order:3;width:100%;padding:0;border:0}
+.plugin #original-edit-block p,.plugin #reference-images-status{margin:5px 0 0;color:var(--text-3)}
+.plugin #choose-original-images{min-height:26px}
+.plugin #figma-service-option{font-size:11px;color:var(--text-2)}
+.plugin #figma-service-option:not([hidden]){display:flex;align-items:center;gap:6px}
+.plugin .original-scope{margin-bottom:7px}
+.plugin .build{order:5;width:100%;justify-content:center}
+.plugin .pop{order:6}
+.plugin .seg,.plugin:not(.figma-vault) #dice,.plugin:not(.figma-has-design) #mode{display:none}
+.plugin:not(.figma-has-design) .stage,.plugin:not(.figma-has-design) #crew-activity-block,.plugin:not(.figma-has-design) #live-feed-block,.plugin:not(.figma-has-design) .stats,.plugin:not(.figma-has-design) .hero-stat,.plugin:not(.figma-has-design) .progress{display:none}
+.plugin:not(.figma-has-design) #build-status-block:has(#template-notice[hidden]):has(#request-status:empty){display:none}
+.plugin #talk-block{display:none}
+.plugin.fig-voice #talk-block{display:block}
+body:not(.plugin) .plugin-only,body:not(.plugin):not(.browser-local-composition) .offline-controls{display:none!important}
+body.browser-local-composition .top{height:auto;min-height:58px;flex-wrap:wrap}
+body.browser-local-composition .offline-controls{padding:0;border:0;order:3}
+body.browser-local-composition .offline-controls #reference-images-status,body.browser-local-composition #original-edit-block p{font-size:10px;max-width:215px;margin:4px 0 0}
+body.browser-local-composition .original-scope{display:flex;gap:6px}
+body.browser-local-composition .original-scope label{white-space:nowrap;font-size:11px}
 /* ---------- style picker (design profiles from the vault) ---------- */
 .style-pick{width:100%;height:30px;padding:0 26px 0 8px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:11.5px;appearance:none;-webkit-appearance:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--text-3) 50%),linear-gradient(135deg,var(--text-3) 50%,transparent 50%);background-position:calc(100% - 13px) 13px,calc(100% - 9px) 13px;background-size:4px 4px;background-repeat:no-repeat;transition:border-color .12s}
 .style-pick:hover:not(:disabled){border-color:var(--line-2)}
@@ -302,7 +324,7 @@ body:not(.plugin) .plugin-only{display:none!important}
 <header class="top">
   <div class="brand">
     <span class="mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5v17.2l4.7-4.3 3.3 7.2 3.3-1.4-3.3-7.1H19.4z"/></svg></span>
-    <div><b>Iris</b><small>A crew of cursors that designs</small></div>
+    <div><b>Iris</b><small class="browser-only">A crew of cursors that designs</small><small class="plugin-only">Editable Figma screens</small></div>
   </div>
   <select id="workflow" aria-label="Build workflow"><option value="original" id="original-workflow" hidden>Original</option><option value="vault" selected>Vault website</option><option value="guided">Guide me</option><option value="auto">Build end-to-end</option></select>
   <form class="prompt" id="prompt" autocomplete="off">
@@ -312,13 +334,30 @@ body:not(.plugin) .plugin-only{display:none!important}
     <button type="button" class="icon-btn" id="dice" title="Surprise me" aria-label="Surprise me"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
     <div class="suggest" id="suggest" hidden></div>
   </form>
+    <div class="block offline-controls" id="original-block" hidden>
+
+      <div class="original-scope">
+        <label>Device type<select class="style-pick" id="original-device" aria-label="Device type"><option value="both" selected>Desktop + mobile</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+        <label>Pages<select class="style-pick" id="original-page-count" aria-label="Pages"><option value="1" selected>1 page</option><option value="2">2 pages</option><option value="3">3 pages</option></select></label>
+      </div>
+      <button type="button" class="btn" id="choose-original-images">Add reference images</button>
+      <input type="file" id="original-images" hidden aria-label="Vault image files" accept="image/png,image/jpeg,image/webp" multiple>
+      <p id="reference-images-status" role="status">Optional; Iris uses visual traits, not image copies.</p>
+    </div>
+    <div class="block offline-controls" id="original-edit-block" hidden>
+
+      <label for="original-page-select">Edit page</label>
+      <select class="style-pick" id="original-page-select"></select>
+      <p>Change the headline or CTA on this page only. Both device variants update together.</p>
+    </div>
+  <label class="plugin-only" id="figma-service-option" hidden><input type="checkbox" id="use-service"> Use the optional local service</label>
   <span class="seg-label">Crew</span>
   <div class="seg" id="crew-size" role="radiogroup" aria-label="Crew size"></div>
   <button class="build" id="build" form="prompt" type="submit"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5v17.2l4.7-4.3 3.3 7.2 3.3-1.4-3.3-7.1H19.4z"/></svg><span id="build-label">Build</span></button>
   <button class="icon-btn" id="gear" title="Iris service" aria-label="Iris service settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   <div class="pop" id="settings" hidden>
-    <h3>Iris service</h3>
-    <p>Open the private browser link printed by <code>node server.mjs</code>. In Figma, enter the session key below.</p>
+    <h3>Optional Iris service</h3>
+    <p>Original and end-to-end work offline in Figma. For the optional service, run <code>npm start</code> and enter the printed session key.</p>
     <input id="token" type="password" placeholder="Session key" autocomplete="off" aria-label="Session key">
     <button class="btn primary" id="connect">Connect</button>
     <div class="state" id="ai-state">Waiting for a session key.</div>
@@ -356,22 +395,6 @@ body:not(.plugin) .plugin-only{display:none!important}
     </div>
   </section>
   <aside class="side right" aria-label="Crew">
-    <div class="block plugin-only" id="original-block" hidden>
-      <h2>Original <span>reference traits</span></h2>
-      <div class="original-scope">
-        <label>Device type<select class="style-pick" id="original-device" aria-label="Device type"><option value="both" selected>Desktop + mobile</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
-        <label>Pages<select class="style-pick" id="original-page-count" aria-label="Pages"><option value="1" selected>1 page</option><option value="2">2 pages</option><option value="3">3 pages</option></select></label>
-      </div>
-      <button type="button" class="btn" id="choose-original-images">Add local reference images</button>
-      <input type="file" id="original-images" hidden aria-label="Vault image files" accept="image/png,image/jpeg,image/webp" multiple>
-      <p id="reference-images-status" role="status">Optional. Choose up to eight images from your vault. Iris uses traits, not image copies.</p>
-    </div>
-    <div class="block plugin-only" id="original-edit-block" hidden>
-      <h2>Original <span>page edit</span></h2>
-      <label for="original-page-select">Edit page</label>
-      <select class="style-pick" id="original-page-select"></select>
-      <p>Change the headline or CTA on this page only. Both device variants update together.</p>
-    </div>
     <div class="block plugin-only" id="library-block">
       <h2>Website library</h2>
       <button class="btn" id="build-library" type="button">Build vault library</button>
@@ -382,7 +405,7 @@ body:not(.plugin) .plugin-only{display:none!important}
       <select id="profile" class="style-pick" aria-label="Design profile" disabled><option value="">No house style</option></select>
       <p id="profile-note">Connect Iris to design in a house style from the reference vault.</p>
     </div>
-    <div class="block">
+    <div class="block" id="build-status-block">
       <h2>Build <span id="mode-label">Session</span></h2>
       <p id="request-status" role="status"></p>
       <div class="hero-stat">
@@ -417,11 +440,11 @@ body:not(.plugin) .plugin-only{display:none!important}
       <h2>Versions <span class="hist-tools"><button class="mini" id="undo" title="Undo (⌘Z)" aria-label="Undo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="mini" id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button></span></h2>
       <ol class="history" id="history"></ol>
     </div>
-    <div class="block">
+    <div class="block" id="crew-activity-block">
       <h2>Crew activity</h2>
       <div class="acts" id="acts"></div>
     </div>
-    <div class="block">
+    <div class="block" id="live-feed-block">
       <h2>Live feed <span id="feed-count" class="num"></span></h2>
       <ul class="feed" id="feed"><li class="none">Cursor activity streams in here.</li></ul>
     </div>

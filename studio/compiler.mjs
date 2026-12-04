@@ -1,3 +1,4 @@
+import { isFrameworkOffering, subjectForOffering } from './brief-intent.mjs';
 import { renderSitePages, requestedPage, siteCSS, siteNavigation, siteRoutes } from './site-pages.mjs';
 import { composeVisual, visualTokens } from './composition.mjs';
 import { compositionCSS } from './composition-css.mjs';
@@ -5,6 +6,15 @@ import { normalizeArtDirection } from './art-direction.mjs';
 
 // Pure, browser-compatible planning and compilation. Only enumerated decisions reach CSS.
 const profiles = {
+  frameworks: {
+    title: 'Agent Frameworks', label: 'Developer frameworks', section: 'Compare frameworks',
+    intro: 'Find the right framework for the workflow you want to build, the tools it needs, and where it will run.',
+    entries: [
+      ['Start with a workflow', 'Pick one task your agent should handle and define what a good result looks like.'],
+      ['Check the integrations', 'List the APIs, data sources, and approval steps you need before choosing a framework.'],
+      ['Compare deployment options', 'Decide whether the workflow should run locally, on your infrastructure, or with a managed service.']
+    ]
+  },
   music: {
     title: 'Listening Room', label: 'Listening archive', section: 'Listening notes',
     intro: 'Listen for one detail at a time and file the moments worth playing again.',
@@ -137,7 +147,8 @@ export function planBuild({ brief, refs = [], previous = null, direction } = {})
   if (!brief) throw new TypeError('Describe the page or application to build.');
   const kind = /\b(landing|homepage|home page)\b/i.test(brief) ? 'landing'
     : /\b(app|application|dashboard|tracker|manager|workspace|tool|organizer|catalog|directory)\b/i.test(brief) ? 'app' : 'landing';
-  const profile = /\b(founders?|startups?|accelerator)\b/i.test(brief) ? 'program'
+  const profile = isFrameworkOffering(brief) ? 'frameworks'
+    : /\b(founders?|startups?|accelerator)\b/i.test(brief) ? 'program'
     : /\b(event|festival|meetup|concert|conference|after hours|gathering)\b/i.test(brief) ? 'event'
     : /\b(portfolio|photography|ceramics|artist|creative studio|design studio)\b/i.test(brief) ? 'portfolio'
     : /\b(music|albums?|record shop|playlists?|vinyl|listening)\b/i.test(brief) ? 'music'
@@ -146,7 +157,7 @@ export function planBuild({ brief, refs = [], previous = null, direction } = {})
   const subject = brief.match(/\bfor (.+?)(?:\s+(?:with|that|using|featuring)\b|[.,;!?]|$)/i)?.[1];
   const explicit = brief.match(/\b(?:named|called|titled)\s+["“]([^"”]+)["”]/i)?.[1]
     ?? brief.match(/\b(?:named|called|titled)\s+(.+?)(?:\s+(?:for|with|that|using)\b|[.,;!?]|$)/i)?.[1];
-  const title = namedTitle(explicit || (subject && titleCase(subject.replace(/^(?:an? |the )/i,''))) || profiles[profile].title);
+  const title = namedTitle(explicit || (subject && titleCase(subject.replace(/^(?:an? |the )/i,''))) || (profile === 'frameworks' && subjectForOffering(brief)) || profiles[profile].title);
   const p = { brief, title, kind, profile, direction: direction ?? (kind === 'landing' ? 'editorial' : 'index'),
     accent: profile === 'program' ? palettes.green : palettes.rust, search: false, filter: false };
   const ranked = (Array.isArray(refs) ? refs : []).slice(0,128).map(r => referenceDecision(r, p, brief)).filter(Boolean).sort((a,b) => b.score - a.score);

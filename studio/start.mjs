@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { openStudio } from './launch-browser.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const archiveRoot = join(root, 'wasp-studio');
@@ -108,7 +110,22 @@ async function main() {
   const port = Number(portText);
   if (!/^\d+$/.test(portText) || !Number.isInteger(port) || port < 1 || port > 65535) throw Error('STUDIO_PORT must be an integer from 1 to 65535.');
   const studioOrigin = 'http://127.0.0.1:' + port;
-  const inspectStudio = response => response.text().then(html => html.includes('Second Cursor'));
+  const inspectStudio = response => response.text().then(html => html.includes('name="iris-surface" content="studio"') || html.includes('Second Cursor'));
+  const requestedOpen = process.argv.includes('--open');
+  const open = async () => {
+    if (!requestedOpen || stopping) return;
+    try { await openStudio(port); }
+    catch { console.log('Open Iris Studio at ' + studioOrigin + '/studio/ in your browser.'); }
+  };
+  async function openWhenReady() {
+    if (!requestedOpen) return;
+    const deadline = Date.now() + 15000;
+    while (!stopping && Date.now() < deadline) {
+      if ((await probe(studioOrigin, '/studio/', inspectStudio)).status === 'ready') return open();
+      await sleep(200);
+    }
+    if (!stopping) console.log('When startup finishes, open ' + studioOrigin + '/studio/.');
+  }
   async function reuse() {
     const status = await probe(studioOrigin, '/studio/', inspectStudio);
     if (status.status === 'ready') {
@@ -118,7 +135,8 @@ async function main() {
     if (status.status !== 'absent') throw Error('Studio port ' + port + ' is already in use or unresponsive. Choose another STUDIO_PORT.');
     return false;
   }
-  if (await reuse() || stopping) return;
+  if (await reuse()) return open();
+  if (stopping) return;
   if (!await available(join(root, 'node_modules/vite/bin/vite.js'))) throw Error('Install the studio dependencies with npm ci first.');
   // Browser and Figma release assets are checked in. The full raster rebuild is
   // a developer action, not a requirement to open a released copy of Iris.
@@ -135,11 +153,13 @@ async function main() {
   await build(['node_modules/vite/bin/vite.js', 'build']);
   if (stopping) return;
   const alreadyRunning = await reuse();
-  if (alreadyRunning || stopping) return;
+  if (alreadyRunning) return open();
+  if (stopping) return;
 
   // Environment files have already been loaded by npm start. Passing that
   // environment exactly once also lets startup be exercised without credentials.
   const studio = launch(process.execPath, ['server.mjs']);
+  void openWhenReady();
   void startArchive(studioOrigin).catch(() => {
     if (!stopping) console.warn('Could not check the optional Wasp archive. Studio saves stay in this browser.');
   });

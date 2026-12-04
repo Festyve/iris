@@ -1,3 +1,4 @@
+import { hasBuildIntent } from './brief-intent.mjs';
 import { guideDecision, inspectGuideArtifact } from './guide-artifact.mjs';
 
 // A single writer per tab. The store compares revisions inside an IndexedDB transaction.
@@ -116,7 +117,7 @@ export function projectController(initial, { save, notify, retrieve, planBuild, 
         guideEvidence = { version: facts.version, heading: page.title, page: page.label,
           ...facts.evidence, field: decision.kind, answerTo };
       }
-    } else if (!previous && !state.clarification && !/landing|website|page|app|tracker|dashboard|catalog|directory|portfolio|board|list|gallery|calendar|planner/i.test(text)) {
+    } else if (!previous && !state.clarification && !hasBuildIntent(text)) {
       active = null;
       await write(p => ({ ...p, clarification: text, guideQuestion: null, pending: null, run: stopped(p.run, 'New brief') }));
       return { message: 'Should this be a landing page with one primary action, or an app where people work with a list?', plan: null };

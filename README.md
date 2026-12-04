@@ -191,7 +191,7 @@ npm test
 
 The tests cover the layout engine, patches, kit import and Figma read-back merging. They check that every task in a build or an edit runs exactly once and in order, and that runs end exactly on the new design. They also run the Claude designer flow and the Figma plugin against stand-ins for the API and for Figma: a build, then a change that edits nodes in place and keeps a manual edit, then a restore.
 
-## Second Cursor design studio
+## Iris Studio
 
 Build a working landing page or small application from a brief and your own reference notes. The browser stores the vault snapshots, selected references and versioned HTML locally. The companion shows the source of each design decision and the result of each tool.
 
@@ -203,14 +203,18 @@ Use Node 24 for the local app. The optional Wasp archive requires Node 24.22.1 o
 
 ```sh
 npm ci
-npm start
+npm start -- --open
 ```
 
-Open **http://localhost:4739/** for the editable-board app or **http://localhost:4739/studio/** for Browser Studio. Local design generation and exports do not need Wasp or API keys. Use the private session link printed by the server for optional authenticated features; keep its key private.
+Browser Studio starts at **http://localhost:4739/studio/**. Plain `npm start` starts the server without opening a browser. The separate editable-board app is at **http://localhost:4739/**. Local design generation and exports do not need Wasp or API keys. Use the private session link printed by the server for optional authenticated features; keep its key private.
 
-Figma Desktop imports the checked-in `manifest.json`. Run `npm run build` explicitly to refresh the plugin/browser editable-board assets after changing their source. Original Figma mode works without a local service; linked browser and provider workflows have their own prerequisites.
+Figma Desktop imports the checked-in `manifest.json`. Run `npm run build` explicitly to refresh the plugin/browser editable-board assets after changing their source. In Figma, choose **Build end-to-end** or **Original** to build locally without entering a key. The optional connected planner and **Guide Me** in the plugin use the local service. Use **Vault template** only when you intend to reproduce a named template.
 
 The SQLite project archive is optional and uses Wasp 0.26.1. See [the archive runbook](wasp-studio/README.md) for setup and [the operability checklist](docs/OPERABILITY.md) for separate application, browser, Figma, and live-provider checks.
+
+## Your first build
+
+Browser Studio opens with a quick-start card. Choose **Try an example** to build a real searchable Reading Room app without signing in, then use **Download HTML** or **Practice a revision**. Choose **Write a brief** to start your own design. **Tutorial** in the toolbar reopens the walkthrough.
 
 ## Try the reference-to-build flow
 

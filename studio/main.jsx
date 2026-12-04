@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { retrieve } from './retrieve.mjs';
 import Library from './Library.jsx';
 import Companion from './Companion.jsx';
+import { ExampleReady, QuickStart, exampleBrief, initialTutorial, rememberTutorial } from './QuickStart.jsx';
 import { localSession, studioRequest, withLocalRecovery } from './session.mjs';
 import Archive from './Archive.jsx';
 import ProjectTools from './ProjectTools.jsx';
@@ -49,8 +50,8 @@ async function makePlan(options, key, useModel) {
 }
 
 
-function ask(text) {
-  window.dispatchEvent(new CustomEvent('studio:ask', { detail: { text } }));
+function ask(text, mode) {
+  window.dispatchEvent(new CustomEvent('studio:ask', { detail: { text, mode } }));
 }
 
 function download(artifact) {
@@ -78,6 +79,9 @@ function Tasks({ run, onCancel, onRetry }) {
 
 function Studio({ initial }) {
   const [project, setProject] = useState(initial);
+  const [tutorial, setTutorial] = useState(() => initialTutorial(initial));
+  const [exampleBusy, setExampleBusy] = useState(false);
+  const exampleLock = useRef(false);
   const [refs, setRefs] = useState([]);
   const [libraryRevision,refreshLibrary] = useState(0);
   async function addNote({title,tags,source,provider,observation,adaptation}) {
@@ -185,7 +189,10 @@ function Studio({ initial }) {
     setCanvas(p => p.pageId === route ? p : normalizeScope({...p,pageId:route}));
   }
   const onBrief = async (text, ids = [], options = {}) => {
-    if (!/^\/repo(?:\s|$)/i.test(text)) return studio.brief(text,ids,refs,{...options,scope:options.scope || currentScope});
+    if (!/^\/repo(?:\s|$)/i.test(text)) {
+      if (tutorial === 'intro') closeTutorial();
+      return studio.brief(text,ids,refs,{...options,scope:options.scope || currentScope});
+    }
     const question = text.slice(5).trim();
     if (!question) return {message:'What would you like to know about Festyve/iris?'};
     const data = await studioRequest(key,'/repo/question',{question});
@@ -203,23 +210,69 @@ function Studio({ initial }) {
     } catch (e) { error(e); }
   };
   const sample = !current;
+  function focusTutorial(id) {
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
+  }
+  function closeTutorial() {
+    rememberTutorial();
+    setTutorial(null);
+  }
+  function openTutorial() {
+    setTutorial('intro');
+    focusTutorial('quick-title');
+  }
+  function writeBrief() {
+    if (current && !project.startFresh) return begin();
+    closeTutorial();
+    ask();
+  }
+  const runActive = ['queued','running'].includes(project.run?.status);
+  async function tryExample() {
+    if (exampleLock.current || ['queued','running'].includes(studio.read().run?.status)) return;
+    exampleLock.current = true;
+    setExampleBusy(true);
+    setProblem('');
+    try {
+      await studio.fresh();
+      setCanvasOptions({pageId:'home'});
+      // Guide planning deliberately keeps model, trace ranking and compilation
+      // local. The click approves only this disclosed sample, not future plans.
+      const {plan} = await studio.brief(exampleBrief,[],[],{mode:'guide',
+        scope:{device:canvas.device,pageCount:1,pageId:'home'}});
+      if (!plan) throw Error('The example plan did not finish.');
+      const artifact = await studio.build(plan.direction,[]);
+      if (!artifact) throw Error('The example did not finish. Try again when you’re ready.');
+      rememberTutorial();
+      setTutorial('result');
+      focusTutorial('example-ready-title');
+    } catch (e) { error(e); }
+    finally { exampleLock.current = false; setExampleBusy(false); }
+  }
+  const quickStart = tutorial === 'intro' && <QuickStart busy={exampleBusy} blocked={runActive}
+    existing={Boolean(current)} onTry={tryExample} onBrief={writeBrief} onClose={closeTutorial}/>;
+  const canvasScope = <CanvasScope options={currentScope} setOptions={setCanvasOptions}
+    artifact={project.startFresh ? null : current}/>;
   const begin = async () => {
-    try { await studio.fresh(); setCanvasOptions({pageId:'home'}); ask(''); } catch (e) { error(e); }
+    try { await studio.fresh(); setCanvasOptions({pageId:'home'}); closeTutorial(); ask(''); } catch (e) { error(e); }
   };
   return <>
-    <header className="mast"><a className="wordmark" href="#canvas"><i aria-hidden="true"/>Second Cursor</a>
-      <nav aria-label="Workspace"><a href="#canvas">Canvas</a><a href="#library">Library</a><a href={posterLink()} target="_blank" rel="noreferrer">Iris adapter ↗</a></nav></header>
+    <header className="mast"><a className="wordmark" href="#canvas"><i aria-hidden="true"/>Iris Studio</a>
+      <nav aria-label="Workspace"><a href="#canvas">Canvas</a><a href="#library">Library</a><button className="mast-help" type="button" onClick={openTutorial}>Tutorial</button><a href={posterLink()} target="_blank" rel="noreferrer">Poster editor</a></nav></header>
     <main className="workspace">
       {problem && <div className="notice" role="alert">{problem} <button onClick={() => setProblem('')}>Dismiss</button></div>}
       <section className="canvas-section" id="canvas">
         <div className="section-title"><h1>Design studio</h1><span className="local-dot">Local workspace</span></div>
+        {!sample && quickStart}
+        {tutorial === 'result' && current && <ExampleReady onClose={closeTutorial} onPractice={() => {
+          closeTutorial(); ask('Set title to Book Club Index','guide');
+        }}/>}
         <div className="workbench"><div className="canvas">
-          <div className="canvas-bar"><span>{sample ? 'Poster study' : 'Live preview'}</span>
-            {sample ? <div className="device study-views" role="group" aria-label="Poster study view">
+          <div className="canvas-bar"><span>{sample ? (quickStart ? 'Start here' : 'Poster study') : 'Live preview'}</span>
+            {sample && !quickStart ? <div className="device study-views" role="group" aria-label="Poster study view">
               {['Compare', 'Desktop', 'Mobile'].map(view => <button key={view} aria-pressed={studyView === view} onClick={() => setStudyView(view)}>{view}</button>)}
             </div> : null}</div>
-          <CanvasScope options={currentScope} setOptions={setCanvasOptions} artifact={project.startFresh ? null : current}/>
-          {sample ? <div className="proof-sheet" data-view={studyView}>
+          {(!sample || !quickStart) && canvasScope}
+          {sample ? (quickStart || <div className="proof-sheet" data-view={studyView}>
             {studyView !== 'Mobile' && <figure className="desktop-study">
               <img src={desktopShot} width="724" height="453" alt="After Hours desktop poster with oversized black type and orange flower"/>
               <figcaption>Desktop <span>724 × 453</span></figcaption>
@@ -228,19 +281,23 @@ function Studio({ initial }) {
               <img src={mobileShot} width="362" height="623" alt="Mobile composition of the same editable poster"/>
               <figcaption>Mobile <span>362 × 623</span></figcaption>
             </figure>}
-          </div>
+          </div>)
             : <DeviceFrame device={canvas.device} routes={previewRoutes} channel={previewChannel} onNavigate={navigatePreview}
               html={previewRoutes.length > 1
                 ? compileArtifact(current.plan,{previewPage,previewChannel})
                 : current.html}/>}
-          <div className="canvas-foot"><strong>{sample ? 'After Hours' : current.plan.title}</strong>{sample
+          {sample && quickStart && canvasScope}
+          <div className="canvas-foot"><strong>{sample ? (quickStart ? 'Local sample' : 'After Hours') : current.plan.title}</strong>{sample
             ? <a href={posterLink()} target="_blank" rel="noreferrer">Edit poster ↗</a>
             : <button onClick={() => download(current)}>Download HTML ↓</button>}</div>
         </div>
         <aside className="sheet">
-          <h2>{current ? 'Design record' : 'Start a design'}</h2>
-          <p>{current ? current.plan.mechanism : 'Give the companion a brief and a few references. Build a landing page or an interactive app, then revise it on the canvas.'}</p>
-          <button className="ink" onClick={() => ask()}>{current ? 'Request a revision' : 'Write a brief'} <span aria-hidden="true">↗</span></button>
+          <h2>{current ? 'Design record' : quickStart ? 'Workspace' : 'Start a design'}</h2>
+          <p>{current ? current.plan.mechanism : quickStart
+            ? 'Start with words. Add your own references from the library when you need them.'
+            : 'Give the companion a brief and a few references. Build a landing page or an interactive app, then revise it on the canvas.'}</p>
+          {(current || !quickStart) && <button className="ink" onClick={() => current ? ask() : writeBrief()}>
+            {current ? 'Request a revision' : 'Write a brief'} <span aria-hidden="true">↗</span></button>}
           {current && <button onClick={begin}>New design</button>}
           <dl><div><dt>Planner</dt><dd>{services.design ? <select aria-label="Design planner" value={useModel ? 'gemini' : 'local'} onChange={e=>setUseModel(e.target.value==='gemini')}><option value="local">Local rules</option><option value="gemini">Gemini</option></select> : 'Local rules'}</dd></div><div><dt>References</dt><dd>{project.selectedIds.length} selected</dd></div>
             <div><dt>Artifact</dt><dd>{current?.path || 'Awaiting brief'}</dd></div></dl>

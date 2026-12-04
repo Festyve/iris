@@ -280,7 +280,29 @@ body.thinking .build{background:var(--surface-3);color:var(--text-2)}
 .plugin .original-scope label{flex:1;display:grid;gap:5px}
 .plugin .original-scope select,.plugin #original-page-select{width:100%}
 .plugin .browser-only{display:none!important}
-body:not(.plugin) .plugin-only{display:none!important}
+
+.plugin .top{position:relative;gap:10px;padding:14px}
+.plugin .top .brand{min-width:0}
+.plugin .prompt{order:4;background:var(--surface)}
+.plugin #original-block,.plugin #original-edit-block,.plugin #figma-service-option{order:3;width:100%;padding:0;border:0}
+.plugin #original-edit-block p,.plugin #reference-images-status{margin:5px 0 0;color:var(--text-3)}
+.plugin #choose-original-images{min-height:26px}
+.plugin #figma-service-option{font-size:11px;color:var(--text-2)}
+.plugin #figma-service-option:not([hidden]){display:flex;align-items:center;gap:6px}
+.plugin .original-scope{margin-bottom:7px}
+.plugin .build{order:5;width:100%;justify-content:center}
+.plugin .pop{order:6}
+.plugin .seg,.plugin:not(.figma-vault) #dice,.plugin:not(.figma-has-design) #mode{display:none}
+.plugin:not(.figma-has-design) .stage,.plugin:not(.figma-has-design) #crew-activity-block,.plugin:not(.figma-has-design) #live-feed-block,.plugin:not(.figma-has-design) .stats,.plugin:not(.figma-has-design) .hero-stat,.plugin:not(.figma-has-design) .progress{display:none}
+.plugin:not(.figma-has-design) #build-status-block:has(#template-notice[hidden]):has(#request-status:empty){display:none}
+.plugin #talk-block{display:none}
+.plugin.fig-voice #talk-block{display:block}
+body:not(.plugin) .plugin-only,body:not(.plugin):not(.browser-local-composition) .offline-controls{display:none!important}
+body.browser-local-composition .top{height:auto;min-height:58px;flex-wrap:wrap}
+body.browser-local-composition .offline-controls{padding:0;border:0;order:3}
+body.browser-local-composition .offline-controls #reference-images-status,body.browser-local-composition #original-edit-block p{font-size:10px;max-width:215px;margin:4px 0 0}
+body.browser-local-composition .original-scope{display:flex;gap:6px}
+body.browser-local-composition .original-scope label{white-space:nowrap;font-size:11px}
 /* ---------- style picker (design profiles from the vault) ---------- */
 .style-pick{width:100%;height:30px;padding:0 26px 0 8px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line);color:var(--text);font-size:11.5px;appearance:none;-webkit-appearance:none;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--text-3) 50%),linear-gradient(135deg,var(--text-3) 50%,transparent 50%);background-position:calc(100% - 13px) 13px,calc(100% - 9px) 13px;background-size:4px 4px;background-repeat:no-repeat;transition:border-color .12s}
 .style-pick:hover:not(:disabled){border-color:var(--line-2)}
@@ -302,7 +324,7 @@ body:not(.plugin) .plugin-only{display:none!important}
 <header class="top">
   <div class="brand">
     <span class="mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5v17.2l4.7-4.3 3.3 7.2 3.3-1.4-3.3-7.1H19.4z"/></svg></span>
-    <div><b>Iris</b><small>A crew of cursors that designs</small></div>
+    <div><b>Iris</b><small class="browser-only">A crew of cursors that designs</small><small class="plugin-only">Editable Figma screens</small></div>
   </div>
   <select id="workflow" aria-label="Build workflow"><option value="original" id="original-workflow" hidden>Original</option><option value="vault" selected>Vault website</option><option value="guided">Guide me</option><option value="auto">Build end-to-end</option></select>
   <form class="prompt" id="prompt" autocomplete="off">
@@ -312,13 +334,30 @@ body:not(.plugin) .plugin-only{display:none!important}
     <button type="button" class="icon-btn" id="dice" title="Surprise me" aria-label="Surprise me"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button>
     <div class="suggest" id="suggest" hidden></div>
   </form>
+    <div class="block offline-controls" id="original-block" hidden>
+
+      <div class="original-scope">
+        <label>Device type<select class="style-pick" id="original-device" aria-label="Device type"><option value="both" selected>Desktop + mobile</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
+        <label>Pages<select class="style-pick" id="original-page-count" aria-label="Pages"><option value="1" selected>1 page</option><option value="2">2 pages</option><option value="3">3 pages</option></select></label>
+      </div>
+      <button type="button" class="btn" id="choose-original-images">Add reference images</button>
+      <input type="file" id="original-images" hidden aria-label="Vault image files" accept="image/png,image/jpeg,image/webp" multiple>
+      <p id="reference-images-status" role="status">Optional; Iris uses visual traits, not image copies.</p>
+    </div>
+    <div class="block offline-controls" id="original-edit-block" hidden>
+
+      <label for="original-page-select">Edit page</label>
+      <select class="style-pick" id="original-page-select"></select>
+      <p>Change the headline or CTA on this page only. Both device variants update together.</p>
+    </div>
+  <label class="plugin-only" id="figma-service-option" hidden><input type="checkbox" id="use-service"> Use the optional local service</label>
   <span class="seg-label">Crew</span>
   <div class="seg" id="crew-size" role="radiogroup" aria-label="Crew size"></div>
   <button class="build" id="build" form="prompt" type="submit"><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M5 2.5v17.2l4.7-4.3 3.3 7.2 3.3-1.4-3.3-7.1H19.4z"/></svg><span id="build-label">Build</span></button>
   <button class="icon-btn" id="gear" title="Iris service" aria-label="Iris service settings"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
   <div class="pop" id="settings" hidden>
-    <h3>Iris service</h3>
-    <p>Open the private browser link printed by <code>node server.mjs</code>. In Figma, enter the session key below.</p>
+    <h3>Optional Iris service</h3>
+    <p>Original and end-to-end work offline in Figma. For the optional service, run <code>npm start</code> and enter the printed session key.</p>
     <input id="token" type="password" placeholder="Session key" autocomplete="off" aria-label="Session key">
     <button class="btn primary" id="connect">Connect</button>
     <div class="state" id="ai-state">Waiting for a session key.</div>
@@ -356,22 +395,6 @@ body:not(.plugin) .plugin-only{display:none!important}
     </div>
   </section>
   <aside class="side right" aria-label="Crew">
-    <div class="block plugin-only" id="original-block" hidden>
-      <h2>Original <span>reference traits</span></h2>
-      <div class="original-scope">
-        <label>Device type<select class="style-pick" id="original-device" aria-label="Device type"><option value="both" selected>Desktop + mobile</option><option value="desktop">Desktop</option><option value="mobile">Mobile</option></select></label>
-        <label>Pages<select class="style-pick" id="original-page-count" aria-label="Pages"><option value="1" selected>1 page</option><option value="2">2 pages</option><option value="3">3 pages</option></select></label>
-      </div>
-      <button type="button" class="btn" id="choose-original-images">Add local reference images</button>
-      <input type="file" id="original-images" hidden aria-label="Vault image files" accept="image/png,image/jpeg,image/webp" multiple>
-      <p id="reference-images-status" role="status">Optional. Choose up to eight images from your vault. Iris uses traits, not image copies.</p>
-    </div>
-    <div class="block plugin-only" id="original-edit-block" hidden>
-      <h2>Original <span>page edit</span></h2>
-      <label for="original-page-select">Edit page</label>
-      <select class="style-pick" id="original-page-select"></select>
-      <p>Change the headline or CTA on this page only. Both device variants update together.</p>
-    </div>
     <div class="block plugin-only" id="library-block">
       <h2>Website library</h2>
       <button class="btn" id="build-library" type="button">Build vault library</button>
@@ -382,7 +405,7 @@ body:not(.plugin) .plugin-only{display:none!important}
       <select id="profile" class="style-pick" aria-label="Design profile" disabled><option value="">No house style</option></select>
       <p id="profile-note">Connect Iris to design in a house style from the reference vault.</p>
     </div>
-    <div class="block">
+    <div class="block" id="build-status-block">
       <h2>Build <span id="mode-label">Session</span></h2>
       <p id="request-status" role="status"></p>
       <div class="hero-stat">
@@ -417,11 +440,11 @@ body:not(.plugin) .plugin-only{display:none!important}
       <h2>Versions <span class="hist-tools"><button class="mini" id="undo" title="Undo (⌘Z)" aria-label="Undo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button><button class="mini" id="redo" title="Redo (⇧⌘Z)" aria-label="Redo"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button></span></h2>
       <ol class="history" id="history"></ol>
     </div>
-    <div class="block">
+    <div class="block" id="crew-activity-block">
       <h2>Crew activity</h2>
       <div class="acts" id="acts"></div>
     </div>
-    <div class="block">
+    <div class="block" id="live-feed-block">
       <h2>Live feed <span id="feed-count" class="num"></span></h2>
       <ul class="feed" id="feed"><li class="none">Cursor activity streams in here.</li></ul>
     </div>
@@ -887,7 +910,10 @@ const Doc = (() => {
       }
       // Only boxes have trustworthy sizes in Figma; lines and icons report their drawn outline.
       const boxy = L.kind === 'rect' || L.kind === 'ellipse';
-      if (boxy && Number.isFinite(r.w) && Number.isFinite(r.h) && (Math.abs(r.w - L.w) > 1 || Math.abs(r.h - L.h) > 1)) { n.w = Math.round(r.w); n.h = Math.round(r.h); notes.push('resized ' + n.name); }
+      // In Original, a painted frame is a responsive container, not a manual
+      // fixed-height rectangle. Keep its sizing rules when merging canvas changes.
+      const fixedBox=boxy && !(doc.reference?.mode==='figma-original' && n.type==='frame');
+      if (fixedBox && Number.isFinite(r.w) && Number.isFinite(r.h) && (Math.abs(r.w - L.w) > 1 || Math.abs(r.h - L.h) > 1)) { n.w = Math.round(r.w); n.h = Math.round(r.h); notes.push('resized ' + n.name); }
       const parent = byId.get(n.parent), inStack = n.parent && (parent ? parent.layout === 'stack' : (doc.screens.find(s => s.id === n.parent) || {}).layout === 'stack');
       if (inStack && boxy && Number.isFinite(r.x) && (Math.abs(r.x - L.x) > 1 || Math.abs(r.y - L.y) > 1)) { n.x = num(n.x, 0) + r.x - L.x; n.y = num(n.y, 0) + r.y - L.y; notes.push('moved ' + n.name); }
     }
@@ -2937,6 +2963,8 @@ const FigmaOriginal = (() => {
   const roles = ['palette', 'structure', 'detail'];
   const validHex = value => /^#[A-Fa-f0-9]{6}$/.test(value);
   const vocabulary = [
+    {id:'framework',test:/agentic framework|ai (?:agent |agentic )?framework|frameworks? for ai agents/i,name:'Agent Frameworks',action:'Compare frameworks',sections:['Framework catalog','Integrations','Implementation'],sub:'Compare frameworks by orchestration, model support and deployment before choosing a stack.',items:['Agent orchestration','Model integrations','Deployment options']},
+
     {id:'sky', test:/observator|astronom|telescope|stargaz|planetarium/i, name:'Observatory', action:'Plan a viewing', sections:['Observation guide','Sky conditions','Viewing location'], sub:'Choose what to look for and when to look up.', items:['Horizon','Transit','Set']},
     {id:'event', test:/conference|festival|summit|workshop|meetup|event|programme/i, name:'Field Session', action:'View the programme', sections:['Programme','Speakers','Venue'], sub:'Find a session, see who is hosting, and plan your visit.', items:['Arrival','Opening session','Discussion']},
     {id:'market', test:/catalog|market|shop|store|ceramic|furniture|bakery|menu|product|gallery/i, name:'Open Collection', action:'Browse the collection', sections:['New arrivals','The collection','About the makers'], sub:'Browse the collection and find the pieces you want to revisit.', items:['01 / Discover','02 / Compare','03 / Save']},
@@ -2979,7 +3007,7 @@ const FigmaOriginal = (() => {
     const requested = field(note,'called|named|title|name') ||
       note.match(/\b(?:called|named)\s+([^.!,;\n]{1,44}?)(?=\s+(?:with|for)\b|[.!,;\n]|$)/i)?.[1] || '';
     const shortName = !/\b(?:make|create|design|build|for|with|using)\b/i.test(note) && note.split(/\s+/).length <= 4 ? note : '';
-    const name = cap(requested || shortName || product.name, 42);
+    const name = cap(requested || (product.id==='framework' ? product.name : shortName) || product.name, 42);
     const entries = cap(field(note,'sections?'),200).split(/\s*[,|]\s*/).map(s=>cap(s,38)).filter(Boolean).slice(0,4);
     return {...product, name, sectionNames:entries.length ? [...new Set(entries)] : product.sections,
       headline:cap(field(note,'headline') || name,76),
@@ -2998,6 +3026,11 @@ const FigmaOriginal = (() => {
     return result;
   }
   const extra = {
+    framework: [
+      ['Framework Catalog','Find a framework that fits your stack.','Compare agent workflows, model integrations and deployment preferences.','Compare options',['Orchestration','Model support','Deployment'],['Single or multi-agent','Cloud or local models','Hosted or self-hosted']],
+      ['Integrations','Check what works with your stack.','Review the boundaries for model providers, tool calling and workflow state.','Review integrations',['Models','Tool calling','Workflow state'],['Provider adapters','Tool interfaces','State and persistence']],
+    ],
+
     sky: [
       ['Observation Guide','Find a target worth following.','Compare horizon, transit and visibility before you head outside.','Choose a target',['Moon','Planets','Deep sky'],['Low horizon','Highest point','Best viewing time']],
       ['Viewing Checklist','Prepare for the next clear night.','A short plan for arriving with the equipment and timing you need.','Review the checklist',['Equipment','Timing','Location'],['Telescope or binoculars','Start time','Meet-up location']],
@@ -3085,11 +3118,11 @@ const FigmaOriginal = (() => {
       const side = mobile?inner:Math.floor(inner*(ruled?.44:.48));
       const hero=add('hero','frame',id,{w:'fill',layout:mobile?'column':'row',gap:mobile?20:40,align:'start'});
       const intro=add('introduction','frame',hero,{w:mobile?'fill':inner-side-40,gap:mobile?12:18,pad:[mobile?8:40,0,mobile?8:36,0]});
-      text('section-counter',intro,'0'+p.slot+' / ' + (p.slot>1?p.pageLabel.toUpperCase():{sky:'OBSERVATION',event:'PROGRAMME',market:'COLLECTION',work:'WORKSPACE',field:'FIELD GUIDE'}[p.id]),13,700,accent);
+      text('section-counter',intro,'0'+p.slot+' / ' + (p.slot>1?p.pageLabel.toUpperCase():{framework:'AGENT INFRASTRUCTURE',sky:'OBSERVATION',event:'PROGRAMME',market:'COLLECTION',work:'WORKSPACE',field:'FIELD GUIDE'}[p.id]),13,700,accent);
       text('headline',intro,p.headline,mobile?38:67,700);
       text('lead',intro,p.sub,mobile?17:21,400,muted);
       const button=add('primary-action','frame',intro,{w:mobile?'fill':250,layout:'row',align:'center',justify:'between',gap:10,pad:[12,14],fill:ink,r:ruled?5:11});
-      text('action-label',button,p.primary,16,700,bg,{w:mobile?240:184});
+      text('action-label',button,p.primary,16,700,bg,{w:'fill'});
       add('action-arrow','icon',button,{icon:'arrow-right',size:18,color:bg});
       const graphic=add('editable-figure','frame',hero,{w:side,pad:mobile?16:22,gap:14,fill:soft,r:ruled?5:18,stroke:rule,sw:1});
       const artWidth=side-(mobile?32:44);
@@ -3121,7 +3154,7 @@ const FigmaOriginal = (() => {
         });
         text('index-number-'+i,section,String(i+1).padStart(2,'0'),13,700,accent,{w:30});
         text('index-title-'+i,section,label,mobile?17:24,700,ink,
-          {w:mobile?inner-82:Math.floor((inner-16*(cols-1))/cols)-30});
+          {w:'fill'});
       }
       const foot=add('footer','frame',id,{w:'fill',pad:[12,0,6,0]});
       text('footer-label',foot,p.name+' / Interactive design study',13,600,muted);
@@ -3200,12 +3233,16 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
 
   const sugg = $('suggest'), brief = $('brief');
   const workflow = $('workflow');
-  const original = () => isPlugin && workflow.value === 'original';
+  const original = () => isPlugin
+    ? workflow.value === 'original' || (workflow.value === 'auto' && !$('use-service').checked)
+    : workflow.value === 'auto' && !connected;
   let localReferences = [], referenceRequest = 0, loadingReferences = false;
   if (isPlugin) {
     $('original-workflow').hidden = false;
     workflow.querySelector('[value="vault"]').textContent = 'Vault template';
     workflow.value = 'original';
+  }
+  {
     $('choose-original-images').onclick = () => $('original-images').click();
     $('original-images').onchange = async event => {
       const files = [...event.currentTarget.files];
@@ -3261,6 +3298,18 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
       await commitVault(next, (title ? 'Built “' + title + '” from ' : 'Built from ') + (next.reference?.templateLabel || 'a template'));
     } catch (error) { setBusy(false, 'Could not build the template', error.message); }
   }
+  async function buildNamedVault(note) {
+    const normal = name => String(name).toLowerCase().trim().replace(/\s+/g,' ');
+    const value = normal(note);
+    const template = templates.find(item=>[item.id,item.label].some(alias=>normal(alias)===value));
+    if (template) return await buildTemplate(template.id);
+    const match = Websites.match(note);
+    if (match?.exact && (match.named || match.original)) {
+      const next = Websites.build(note,match,true);
+      return await commitVault(next,'Recreated '+next.name+' from the vault');
+    }
+    throw Error('Choose a named vault template from the suggestions, or switch to Original for a new brief.');
+  }
   async function commitVault(next, label) {
     setMode('new');
     nextCapture = null;
@@ -3278,9 +3327,13 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
     $('mode').setAttribute('aria-pressed', String(mode === 'edit'));
     $('mode').title = mode === 'edit' ? 'Changing the current design. Click to start a new one.' : 'Starting a new design. Click to change the current one.';
     workflow.hidden = mode === 'edit';
-    const localEdit=isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original';
+    const localEdit=mode==='edit' && doc?.reference?.mode==='figma-original';
     $('original-block').hidden = !original() || mode === 'edit';
+    $('figma-service-option').hidden = !isPlugin || mode === 'edit' || workflow.value !== 'auto';
+    $('library-block').hidden = isPlugin && (mode !== 'new' || workflow.value !== 'vault');
+    $('style-block').hidden = isPlugin && (!connected || original() || workflow.value === 'vault' || localEdit);
     $('original-edit-block').hidden = !localEdit;
+    document.body.classList.toggle('browser-local-composition', !isPlugin && (localEdit || (mode === 'new' && original())));
     if(localEdit) {
       const pages=new Map(doc.screens.map(s=>[s.pageKey,s.pageLabel]));
       const pageSelect=$('original-page-select'), previous=pageSelect.value;
@@ -3288,13 +3341,17 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
       if(pages.has(previous))pageSelect.value=previous;
     }
     brief.placeholder = mode === 'edit' ? (localEdit ? 'Change headline to… or Set CTA to…' : 'Describe a change, like “Change headline to Field Notes”')
-      : original() ? 'Describe an original product' : 'Pick a template, or type a name';
+      : original() ? 'e.g. A site for an astronomy club' : isPlugin && workflow.value==='vault'
+        ? 'Choose or name a vault template' : 'Pick a template, or type a name';
     $('build-label').textContent = mode === 'edit' ? 'Apply' : $('workflow').value === 'guided' ? 'Plan' : 'Build';
     brief.setAttribute('aria-label', mode === 'edit' ? 'Describe a change' : 'Describe a product');
     $('prompt').classList.toggle('editing', mode === 'edit');
+    document.body.classList.toggle('figma-editing', isPlugin && mode === 'edit');
+    document.body.classList.toggle('figma-vault', isPlugin && mode === 'new' && workflow.value === 'vault');
     updateNotice();
   }
   workflow.onchange = () => setMode(mode);
+  $('use-service').onchange = () => setMode(mode);
   $('mode').onclick = () => { if (!doc) return; setMode(mode === 'edit' ? 'new' : 'edit'); brief.value = ''; brief.focus(); };
 
   $('gear').onclick = e => { e.stopPropagation(); $('settings').hidden = !$('settings').hidden; if (!$('settings').hidden) $('token').focus(); };
@@ -3308,9 +3365,9 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
     return data;
   }
   function updateNotice(problem) {
-    $('template-notice').hidden = canDesign() || (original() && mode === 'new') || (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original');
-    $('notice-title').textContent = 'Connect to Iris';
-    $('notice-text').textContent = problem || 'Open the private browser link printed by node server.mjs, or enter the session key in Settings.';
+    $('template-notice').hidden = canDesign() || (original() && mode === 'new') || (mode==='edit' && doc?.reference?.mode==='figma-original');
+    $('notice-title').textContent = isPlugin ? 'Optional local service' : 'Connect to Iris';
+    $('notice-text').textContent = problem || (isPlugin ? 'This workflow uses the local Iris service. Start it with npm start and enter its session key, or select Original to build offline.' : 'Open the private browser link printed by node server.mjs, or enter the session key in Settings.');
   }
   $('connect-cta').onclick = e => { e.stopPropagation(); $('settings').hidden = false; $('token').focus(); };
   async function connect() {
@@ -3323,7 +3380,8 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
       $('ai-state').textContent = 'Connected.' + (service.voice ? ' Voice is on.' : '');
       $('mode-label').textContent = 'Connected';
       $('mic').hidden = !service.voice;
-      if (doc && !busy) setMode('edit');
+      if (isPlugin) document.body.classList.toggle('fig-voice',service.voice);
+      if (doc && !busy) setMode('edit'); else setMode(mode);
       updateNotice();
       $('settings').hidden = true;
       loadProfiles();
@@ -3411,7 +3469,7 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
   // While Claude works, the headline counts the seconds so it's clear something is happening.
   let busyTimer = 0, busyHead = '';
   function setBusy(on, head, sub) {
-    for (const control of [brief, profileSel, $('workflow'), $('mode'), $('dice')]) {
+    for (const control of [brief, profileSel, $('workflow'), $('mode'), $('dice'), $('use-service')]) {
       control.disabled = on || (control === profileSel && !profiles.length);
     }
     $('request-status').textContent = head ? [head, sub].filter(Boolean).join(' · ') : '';
@@ -3469,16 +3527,20 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
       } catch (error) { setBusy(false, 'Could not build an original', error.message); }
       return;
     }
-    if (isPlugin && mode==='edit' && doc?.reference?.mode==='figma-original') {
+    if (mode==='edit' && doc?.reference?.mode==='figma-original') {
       if (pluginState==='starting' || pluginState==='running' || pluginState==='paused') {
         setHead('Wait for the frames', 'Finish or cancel the current build before editing.'); return;
       }
       try {
         setBusy(true, 'Updating the selected page…');
-        const page=$('original-page-select').value, read=await readback();
-        const merged=read?Doc.merge(doc,board,read).doc:doc;
+        const page=$('original-page-select').value, read=isPlugin ? await readback() : null;
+        const scopedIds = new Set(doc.screens.filter(s=>s.pageKey===page).map(s=>s.id));
+        const scopedBoard = {...board,screens:board.screens.filter(s=>scopedIds.has(s.id))};
+        const merged=read?Doc.merge(doc,scopedBoard,read).doc:doc;
         const edited=FigmaOriginal.edit(merged,page,note);
-        const previous=Screens.checkBoard(Doc.compile(merged));
+        // The canvas is still at the last committed geometry, not at a reflow
+        // of the manually merged document. Keep that distinction during the edit.
+        const previous=board;
         setBusy(false);
         commit(edited.doc,edited.label,previous,'Only the selected page changed');
         brief.value='';
@@ -3486,9 +3548,13 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
       return;
     }
     if(mode==='new' && $('workflow').value==='vault') {
-      // Typed text builds a random template titled with what was typed. Spoken or automated briefs
-      // (voice agent, bridge) still match the vault by subject.
-      if (!automatic) { await buildTemplate(null, note); return; }
+      // Figma's explicit template workflow resolves the named template. Keep the
+      // historic random-name behavior in the separate legacy browser UI.
+      if (!automatic) {
+        try { if (isPlugin) await buildNamedVault(note); else await buildTemplate(null,note); }
+        catch(error) {setBusy(false,'Could not find that vault template',error.message);}
+        return;
+      }
       try { await commitVault(Websites.build(note), 'Built from “'+note+'”'); }
       catch(error){setBusy(false,'Could not build the vault website',error.message);}
       return;
@@ -3557,6 +3623,7 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
     const b = Screens.checkBoard(Doc.compile(nextDoc), true);
     Doc.pin(nextDoc, b);
     doc = nextDoc;
+    if (isPlugin) document.body.classList.add('figma-has-design');
     revisions = prevBoard ? revisions.slice(0, rev + 1) : [];
     revisions.push({doc: nextDoc, board: b, label, note, at: new Date()});
     rev = revisions.length - 1;
@@ -4176,19 +4243,20 @@ const RasterImages = {"adelfaure/v3/0":"iVBORw0KGgoAAAANSUhEUgAABaAAAAOECAIAAADY
     if (m.kind === 'cancelled') {
       pluginState = 'idle'; setPlayIcon();
       if (rev > 0) { revisions = revisions.slice(0, rev); rev--; doc = revisions[rev].doc; board = revisions[rev].board; P = Crew.plan(board, count); t = P.total; status = new Array(P.layers.length).fill(-1); who = status.slice(); lastRow.length = 0; renderHistory(); buildTree(); buildActs(); }
-      else { P = null; doc = null; board = null; revisions = []; rev = -1; renderHistory(); setMode('new'); }
+      else { document.body.classList.remove('figma-has-design'); P = null; doc = null; board = null; revisions = []; rev = -1; renderHistory(); setMode('new'); }
       setHead('Run cancelled', 'Unfinished work was removed from the page.');
     }
     if (m.kind === 'error') { pluginState = 'idle'; setHead('Something went wrong', m.text); setPlayIcon(); }
     if (m.kind === 'key' && m.key && !connected) { $('token').value = m.key; connect(); }
     if (m.kind === 'restore' && m.doc) {
       try {
+        document.body.classList.add('figma-has-design');
         doc = Doc.clean(m.doc); board = Screens.checkBoard(Doc.compile(doc), true);
         revisions = [{doc, board, label: 'Opened from this Figma file'}]; rev = 0; renderHistory();
         P = Crew.plan(board, count); t = P.total; pluginState = 'done';
         status = new Array(P.layers.length).fill(-1); who = new Array(P.layers.length).fill(-1); lastRow.length = 0;
         buildTree(); buildActs(); setMode(canDesign() || doc.reference?.mode==='figma-original' ? 'edit' : 'new');
-        setHead(board.name + ' is on this page', 'Connect Iris (⚙) and describe a change to keep designing.');
+        setHead(board.name + ' is on this page', doc.reference?.mode==='figma-original' ? 'Choose a page and describe a change. No connection needed.' : 'Connect Iris (⚙) and describe a change to keep designing.');
       } catch (err) { /* ignore a stale or foreign document */ }
     }
   });

@@ -240,9 +240,12 @@ const server = http.createServer(async (req, res) => {
 server.on('error', e => { console.error('Could not start local service: ' + e.message); process.exitCode = 1; });
 server.listen(port, '127.0.0.1', () => console.log([
   'Iris is running.', 'Designer: ' + (claudeConfigured() ? MODEL : 'not configured (set ANTHROPIC_API_KEY)'), '',
+  'Start here: '+origin+'/studio/  (local first build, no key required)',
   'Studio: '+origin+'/studio/#key='+secret,
   'Browser:  ' + origin + '/#key=' + secret,
-  'Figma:    open the Iris plugin, click the gear (⚙) and paste this session key once:', '          ' + secret, '',
+  'Figma:    import manifest.json in Figma Desktop for local building.',
+  'Optional service setup: paste the private session key into Figma Settings only when connecting a provider.',
+  '          ' + secret, '',
   'Leave this running while you design. Press Ctrl-C to stop.'].join('\n')));
 
 let stopping = false;

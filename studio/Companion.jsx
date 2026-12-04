@@ -150,7 +150,10 @@ function Surface({ runtime, refs, selectedIds, project, run, busy, report, stora
   }
   useEffect(() => { write("placement", placement); }, [placement]);
   useEffect(() => {
-    const ask = event => open(event.detail?.text);
+    const ask = event => {
+      if (event.detail?.mode === "guide") setMode("guide");
+      open(event.detail?.text);
+    };
     window.addEventListener("studio:ask", ask);
     return () => { window.removeEventListener("studio:ask", ask); cancelAnimationFrame(frame.current); };
   }, [composer]);
@@ -174,10 +177,10 @@ function Surface({ runtime, refs, selectedIds, project, run, busy, report, stora
   const dockLeft = placement.side === "left";
   return <aside className={'sc-companion ' + (dockLeft ? "sc-left" : "sc-right")} aria-label="Studio companion" onKeyDown={keyboard}>
     {!placement.open && <button className="sc-launch" type="button" ref={launcher} aria-controls={panelId}
-      aria-expanded={false} onClick={() => open()}><span className="sc-mark" aria-hidden="true" /> Ask Second Cursor
+      aria-expanded={false} onClick={() => open()}><span className="sc-mark" aria-hidden="true" /> Ask Iris
       {active(run?.status) && <small>{run.status}</small>}</button>}
     {placement.open && <ThreadPrimitive.Root className="sc-panel" id={panelId}>
-      <header className="sc-head"><span className="sc-mark" aria-hidden="true" /><strong>Second Cursor</strong>
+      <header className="sc-head"><span className="sc-mark" aria-hidden="true" /><strong>Iris</strong>
         <button type="button" title="Dock left or right (Alt + arrow)" onClick={() => setPlacement(p => ({ ...p, side: dockLeft ? "right" : "left" }))}>
           Dock {dockLeft ? "right" : "left"}</button>
         <button type="button" title="Reset placement (Alt + Home)" onClick={() => setPlacement(p => ({ ...p, side: "right" }))}>Reset</button>
@@ -186,7 +189,7 @@ function Surface({ runtime, refs, selectedIds, project, run, busy, report, stora
       <ThreadPrimitive.Viewport className="sc-log" role="log" aria-label="Design conversation" tabIndex={0} aria-live="polite">
         <ThreadPrimitive.Empty><p className="sc-empty">What would you like to build?</p></ThreadPrimitive.Empty>
         <ThreadPrimitive.Messages>{({ message }) => <MessagePrimitive.Root className="sc-message">
-          <b className="sc-author">{message.role === "user" ? "You" : "Second Cursor"}</b>
+          <b className="sc-author">{message.role === "user" ? "You" : "Iris"}</b>
           <MessagePrimitive.Attachments>{() => <Attachment />}</MessagePrimitive.Attachments>
           <MessagePrimitive.Parts components={parts}/>
         </MessagePrimitive.Root>}</ThreadPrimitive.Messages>
