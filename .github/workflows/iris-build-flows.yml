@@ -47,3 +47,25 @@ jobs:
           node tests/browser/device-pages.mjs
           node --test tests/browser/figma-plugin-original.test.cjs
           node tests/browser/legacy-build-modes.mjs
+      - name: Verify clean local startup and restart
+        env:
+          IRIS_SMOKE_DISPOSABLE: '1'
+          IRIS_SMOKE_CLEAN_DEFAULT: '1'
+        run: node tests/browser/local-startup.mjs
+      - name: Verify provider opt-in without using a provider
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          HOME="$scratch" STUDIO_PORT=4754 GEMINI_API_KEY=fixture-not-a-provider-key node server.mjs >"$scratch/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+          for _ in {1..30}; do
+            if curl -fsS http://localhost:4754/studio/ >/dev/null 2>&1 && grep -q '^Studio:' "$scratch/server.log"; then break; fi
+            sleep 1
+          done
+          export STUDIO_URL="$(awk '/^Studio:/{print $2}' "$scratch/server.log")"
+          test -n "$STUDIO_URL"
+          echo "::add-mask::$STUDIO_URL"
+          echo "::add-mask::${STUDIO_URL##*key=}"
+          node tests/browser/service-readiness.mjs

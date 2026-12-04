@@ -59,7 +59,10 @@ export default function ProjectTools({ sessionKey, services, artifact, addNote, 
     </div>
     {sessionKey ? <details><summary>Provider status</summary><dl className="provider-status">
       {(services.sponsors||[]).map(s=><div key={s.id}><dt>{s.id}</dt><dd>{s.state}{s.missing?.length ? ' · '+s.missing.join(', ') : ''}</dd></div>)}
-      {Object.entries({Codevisor:evidence.Codevisor || (services.repo?.configured ? 'configured' : 'unavailable'),Maritime:evidence.Maritime || 'unchecked',
+      {Object.entries({Gemini:services.design ? 'configured · requires opt-in in Planner' : 'unavailable · GEMINI_API_KEY / GEMINI_MODEL',
+        'Voice input':services.transcriptionConfigured ? 'configured' : 'unavailable · ELEVENLABS_API_KEY',
+        'Voice playback':services.speechConfigured ? 'configured' : 'unavailable · ELEVENLABS_API_KEY / ELEVENLABS_VOICE_ID',
+        Codevisor:evidence.Codevisor || (services.repo?.configured ? 'configured' : 'unavailable'),Maritime:evidence.Maritime || 'unchecked',
         'ElevenAgent':services.elevenAgent?.configured ? 'configured' : 'unavailable',
         'Expected Parrot':services.reviewer?.configured && services.reviewer?.runtimeReady ? 'configured' : 'unavailable'
       }).map(([name,state])=><div key={name}><dt>{name}</dt><dd>{state}</dd></div>)}

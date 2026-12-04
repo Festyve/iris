@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { normalizeScope, previewWidth, routeLabel, siteRoutes } from './site-pages.mjs';
 
 const settingsKey = 'iris.studio.canvas-scope.v1';
@@ -26,8 +26,24 @@ export function CanvasScope({ options, setOptions, artifact }) {
       'Choose a viewport and page count before writing your brief.'}</p>
   </div>;
 }
-export function DeviceFrame({ device, html }) {
+export function DeviceFrame({ device, html, routes, channel, onNavigate }) {
   const well = useRef(null);
+  const iframe = useRef(null);
+  useLayoutEffect(() => {
+    const receive = event => {
+      // Only the currently mounted, opaque-origin preview may update scope.
+      const data = event.data;
+      if (!(iframe.current?.contentWindow && event.source === iframe.current.contentWindow) ||
+          event.origin !== 'null' || !data || typeof data !== 'object' ||
+          Array.isArray(data) || Object.keys(data).length !== 3 ||
+          !Object.hasOwn(data, 'type') || !Object.hasOwn(data, 'pageId') ||
+          !Object.hasOwn(data, 'channel') || data.channel !== channel ||
+          data.type !== 'iris:preview-route' || !routes.includes(data.pageId)) return;
+      onNavigate(data.pageId);
+    };
+    window.addEventListener('message',receive);
+    return () => window.removeEventListener('message',receive);
+  },[routes,channel,onNavigate]);
   const [available, resize] = useState(0);
   useEffect(() => {
     const node = well.current;
@@ -41,8 +57,8 @@ export function DeviceFrame({ device, html }) {
   const scale = width && available ? Math.min(1,available / width) : 1;
   return <div className={'preview-well'+(width ? ' fixed-device':'')} ref={well}>
     {width ? <div className="device-size" style={{width:width*scale}}>
-      <iframe sandbox="allow-scripts" title="Delivered interface" srcDoc={html}
+      <iframe ref={iframe} sandbox="allow-scripts" title="Delivered interface" srcDoc={html}
         style={{width,height:(100/scale)+'%',transform:'scale('+scale+')'}}/>
-    </div> : <iframe sandbox="allow-scripts" title="Delivered interface" srcDoc={html}/>}
+    </div> : <iframe ref={iframe} sandbox="allow-scripts" title="Delivered interface" srcDoc={html}/>}
   </div>;
 }

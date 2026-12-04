@@ -26,7 +26,7 @@ async function requestPlan(instruction,format,parts,maxOutputTokens=outputCaps.p
 }
 
 async function newScreen(req,res){
-  if(!designKey)return json(res,503,{error:'Set GEMINI_API_KEY and restart the server.'});
+  if(!planner.status().configured)return json(res,503,{error:'Set a valid GEMINI_API_KEY and GEMINI_MODEL, then restart the server.'});
   const {note}=JSON.parse((await collect(req,10000)).toString());
   if(typeof note!=='string'||!note.trim()||note.length>700)return json(res,400,{error:'Enter a brief of up to 700 characters.'});
   const str={type:'STRING'},num={type:'NUMBER'},integer={type:'INTEGER'};
@@ -39,7 +39,7 @@ async function newScreen(req,res){
   }catch(e){return json(res,502,{error:e.message||'Could not generate the screen. Try again.'})}
 }
 async function design(req,res,swarm=false){
-  if(!designKey)return json(res,503,{error:'Set GEMINI_API_KEY and restart the server.'});
+  if(!planner.status().configured)return json(res,503,{error:'Set a valid GEMINI_API_KEY and GEMINI_MODEL, then restart the server.'});
   const d=JSON.parse((await collect(req,3_500_000)).toString());
   if(!d.source?.layers||!d.plan||typeof d.note!=='string'||!d.note.trim()||d.note.length>700)return json(res,400,{error:'Invalid design request.'});
   const parts=[{text:JSON.stringify({desktop:d.source,currentMobile:d.plan,instruction:d.note})}];
@@ -70,7 +70,12 @@ export async function studioRoute(req,res){
       res.setHeader('Retry-After',String(86400-Math.floor(Date.now()/1000)%86400));
       return json(res,429,{code:'daily_provider_limit',error:'Daily provider allowance reached. It resets at midnight UTC.'});
     }
-    if(req.method==='GET'&&req.url==='/studio-status')return json(res,200,{design:!!designKey,voice:speech.status().transcriptionConfigured,...speech.status(),...integrationStatus()});
+    if(req.method==='GET'&&req.url==='/studio-status') {
+      const designPlanner = planner.status();
+      const voice = speech.status();
+      return json(res,200,{design:designPlanner.configured,designPlanner,
+        voice:voice.transcriptionConfigured,...voice,...integrationStatus()});
+    }
     if(await serviceRoute(req,res,json,collect))return;
     if(req.method==='POST'&&req.url==='/studio-plan'){
       const stop = new AbortController();

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -49,14 +49,44 @@ try {
     await expect(frame.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
     await expect(frame.locator('.site-outline li')).toHaveCount(3);
     await expect(frame.getByRole('heading',{name:'Longwave Festival',exact:true})).toBeHidden();
-    const unchanged=await frame.locator('#site-resources').innerHTML();
-    await opt('Edit only this page').selectOption('details');
     await expect(opt('Edit only this page')).toHaveValue('details');
+    await expect(frame.getByRole('heading',{name:'Overview',exact:true})).toBeFocused();
+    await nav.getByRole('link',{name:/Next steps/}).click();
+    await expect(opt('Edit only this page')).toHaveValue('contact');
+    const checklist=frame.getByLabel('Write the question you want answered.');
+    await checklist.check();
+    await nav.getByRole('link',{name:/Overview/}).click();
+    await expect(opt('Edit only this page')).toHaveValue('details');
+    await nav.getByRole('link',{name:/Next steps/}).click();
+    await expect(checklist).toBeChecked(); // navigation must not reload srcdoc
+    await opt('Edit only this page').selectOption('resources');
+    await expect(frame.getByRole('heading',{name:'Resources',exact:true})).toBeVisible();
+    await nav.getByRole('link',{name:/Overview/}).click();
+    await expect(opt('Edit only this page')).toHaveValue('details');
+    const channel=await frame.locator('body').getAttribute('data-iris-preview-channel');
+    assert.ok(channel);
+    await page.evaluate(channel => new Promise(resolve => {
+      const sibling = document.createElement('iframe');
+      sibling.setAttribute('sandbox','allow-scripts');
+      sibling.srcdoc = '<script>parent.postMessage('+JSON.stringify({type:'iris:preview-route',pageId:'home',channel})+',"*")</script>';
+      function received(event) {
+        if (event.source !== sibling.contentWindow) return;
+        window.removeEventListener('message',received);
+        sibling.remove();
+        resolve();
+      }
+      window.addEventListener('message',received);
+      document.body.append(sibling);
+    }),channel);
+    await expect(opt('Edit only this page')).toHaveValue('details');
+    const unchanged=await frame.locator('#site-resources').innerHTML();
+    const unmodifiedHome=await frame.locator('#site-home').innerHTML();
     await button('Request a revision').click();
     await send('Set title to Festival orientation');
     await expect(frame.getByRole('heading',{name:'Festival orientation',exact:true})).toBeVisible();
     await expect(version('Longwave Festival · v3')).toBeVisible();
     assert.equal(await frame.locator('#site-resources').innerHTML(),unchanged);
+    assert.equal(await frame.locator('#site-home').innerHTML(),unmodifiedHome);
     await button('Dismiss companion').click();
     await opt('Device type').selectOption('desktop');
     await expect.poll(()=>frame.locator('body').evaluate(()=>innerWidth)).toBe(1024);
@@ -78,6 +108,8 @@ try {
     const exported=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     try {
       await exported.route('**/*',r=>r.request().url().startsWith('file:') ? r.continue() : r.abort());
+      const exportedBytes=await readFile(file,'utf8');
+      assert.doesNotMatch(exportedBytes,/iris:preview-route/,'downloaded sites do not message any host');
       await exported.goto(pathToFileURL(file).href);
       await expect(exported.getByRole('heading',{name:'Longwave Festival',exact:true})).toBeVisible();
       await exported.getByRole('link',{name:/Next steps/}).press('Enter');

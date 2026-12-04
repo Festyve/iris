@@ -97,7 +97,7 @@ function Studio({ initial }) {
   const [canvas, setCanvas] = useState(readCanvasSettings);
   const canvasRef = useRef(canvas);
   canvasRef.current = canvas;
-  const setCanvasOptions = update => setCanvas(p => normalizeScope({...p,...update}));
+  const [previewLoad, setPreviewLoad] = useState(null);
   useEffect(() => { writeCanvasSettings(canvas); }, [canvas]);
   const [key] = useState(localSession);
   function posterLink(brief) {
@@ -120,11 +120,12 @@ function Studio({ initial }) {
       .then(async response => {
         if (!response.ok) throw Error('Session expired. Open the studio link printed by the server.');
         const status = await response.json();
-        setServices(status); setUseModel(status.design);
+        setServices(status);
       }).catch(e => { if (!controller.signal.aborted) setProblem(e.message); });
     return () => controller.abort();
   }, [key]);
-  modelMode.current = useModel;
+  // A configured provider is not consent to send the brief and reference notes.
+  modelMode.current = Boolean(useModel && services.design && key);
   const controller = useRef(null);
   if (!controller.current) controller.current = projectController(initial, { save: saveProject, notify: setProject,
     retrieve: (items, brief, pinned, runId, signal, {guide}={}) => {
@@ -163,6 +164,26 @@ function Studio({ initial }) {
   const plan = project.pending || current?.plan;
   const pageId = project.startFresh ? 'home' : requestedPage(current?.plan,canvas.pageId);
   const currentScope = {...canvas,pageId};
+  const previewRoutes = siteRoutes(current?.plan);
+  const previousLoad = previewLoad?.artifactId === current?.id ? previewLoad : null;
+  const previewPage = previousLoad ? requestedPage(current?.plan,previousLoad.pageId) : pageId;
+  const previewGeneration = previousLoad?.generation ?? 0;
+  const previewChannel = current?.id + ':' + previewGeneration + ':' + previewPage;
+  const setCanvasOptions = update => {
+    if (update.pageId !== undefined || update.device !== undefined) {
+      setPreviewLoad(p => ({artifactId:current?.id,pageId:update.pageId ?? pageId,
+        generation:(p?.artifactId === current?.id ? p?.generation ?? 0 : 0) + 1}));
+    }
+    setCanvas(p => normalizeScope({...p,...update}));
+  };
+  function navigatePreview(route) {
+    if (!current || project.startFresh) return;
+    // The preview already displayed this route. Keep its existing srcdoc,
+    // preserving keyboard focus, form state, and the route's scroll position.
+    setPreviewLoad(p => p?.artifactId === current.id ? p
+      : {artifactId:current.id,pageId:previewPage,generation:previewGeneration});
+    setCanvas(p => p.pageId === route ? p : normalizeScope({...p,pageId:route}));
+  }
   const onBrief = async (text, ids = [], options = {}) => {
     if (!/^\/repo(?:\s|$)/i.test(text)) return studio.brief(text,ids,refs,{...options,scope:options.scope || currentScope});
     const question = text.slice(5).trim();
@@ -208,7 +229,10 @@ function Studio({ initial }) {
               <figcaption>Mobile <span>362 × 623</span></figcaption>
             </figure>}
           </div>
-            : <DeviceFrame device={canvas.device} html={pageId === 'home' ? current.html : compileArtifact(current.plan,{previewPage:pageId})}/>}
+            : <DeviceFrame device={canvas.device} routes={previewRoutes} channel={previewChannel} onNavigate={navigatePreview}
+              html={previewRoutes.length > 1
+                ? compileArtifact(current.plan,{previewPage,previewChannel})
+                : current.html}/>}
           <div className="canvas-foot"><strong>{sample ? 'After Hours' : current.plan.title}</strong>{sample
             ? <a href={posterLink()} target="_blank" rel="noreferrer">Edit poster ↗</a>
             : <button onClick={() => download(current)}>Download HTML ↓</button>}</div>
@@ -218,8 +242,11 @@ function Studio({ initial }) {
           <p>{current ? current.plan.mechanism : 'Give the companion a brief and a few references. Build a landing page or an interactive app, then revise it on the canvas.'}</p>
           <button className="ink" onClick={() => ask()}>{current ? 'Request a revision' : 'Write a brief'} <span aria-hidden="true">↗</span></button>
           {current && <button onClick={begin}>New design</button>}
-          <dl><div><dt>Planner</dt><dd>{services.design ? <select aria-label="Design planner" value={useModel ? 'gemini' : 'local'} onChange={e=>setUseModel(e.target.value==='gemini')}><option value="gemini">Gemini</option><option value="local">Local rules</option></select> : 'Local rules'}</dd></div><div><dt>References</dt><dd>{project.selectedIds.length} selected</dd></div>
+          <dl><div><dt>Planner</dt><dd>{services.design ? <select aria-label="Design planner" value={useModel ? 'gemini' : 'local'} onChange={e=>setUseModel(e.target.value==='gemini')}><option value="local">Local rules</option><option value="gemini">Gemini</option></select> : 'Local rules'}</dd></div><div><dt>References</dt><dd>{project.selectedIds.length} selected</dd></div>
             <div><dt>Artifact</dt><dd>{current?.path || 'Awaiting brief'}</dd></div></dl>
+          {services.design && <p className="checks" role="status">{useModel
+            ? 'Gemini is on for new plans. It receives your brief and selected text references, not image pixels. Guide Me stays local.'
+            : 'Local planning is on. Choose Gemini only if you want to send a brief and selected text references to the provider.'}</p>}
           {current && <details className="checks"><summary>Build checks</summary><p>{current.plan.review || 'Checked the title, primary action, and narrow-screen layout against the design plan.'}</p>
             <small>{current.plan.planningMode === 'gemini' ? 'Gemini plan' : 'Rule-based plan'} · Local HTML compiler</small><ul>{current.checks.map(check => <li key={check}>{check}</li>)}</ul></details>}
           {current && <label className="version-picker">Restore saved version <select value={project.currentVersion} onChange={e => studio.restore(Number(e.target.value)).catch(error)}>
@@ -240,7 +267,7 @@ function Studio({ initial }) {
               onRepoTask={instruction=>studioRequest(key,'/repo/tasks',{instruction})}
               onRepoTaskStatus={id=>studioRequest(key,'/repo/tasks/'+encodeURIComponent(id))}/>
             </React.Suspense> : <details className="checks"><summary>Talk to your repository</summary>
-              <p>{key ? 'Live conversations require ELEVENLABS_API_KEY and ELEVENLABS_AGENT_ID on the server.' : 'Open the private studio link printed by the server for live conversations.'}</p></details>}
+              <p>{key ? 'Studio conversations require ELEVENLABS_API_KEY and ELEVENLABS_STUDIO_AGENT_ID on the server.' : 'Open the private studio link printed by the server for live conversations.'}</p></details>}
           <Voice config={services} sessionKey={key} reply={plan?.mechanism || ''} onTranscript={ask}/>
         </aside></div>
         <Tasks run={project.run} onCancel={onCancel} onRetry={onRetry}/>

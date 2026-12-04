@@ -166,7 +166,7 @@ export function withComposition(plan, refs, previous) {
   return { ...plan, visual, accent: previous ? plan.accent : visual.accent };
 }
 
-const runtime = `(() => {
+const runtimeFor = reportNavigation => `(() => {
   const byId = id => document.getElementById(id);
   for (const link of document.querySelectorAll('a[href^="#"]')) {
     if (link.hasAttribute?.('data-native-route')) {
@@ -177,7 +177,7 @@ const runtime = `(() => {
         const target = byId('site-' + id);
         if (!target) return;
         event.preventDefault();
-        document.body.dataset.sitePage = id;
+        document.body.dataset.sitePage = id;${reportNavigation ? "\n        window.parent.postMessage({type:'iris:preview-route',pageId:id,channel:document.body.dataset.irisPreviewChannel}, '*');" : ''}
         const heading = target.querySelector('h1');
         heading.tabIndex = -1;
         heading.focus();
@@ -265,6 +265,8 @@ const runtime = `(() => {
 })();`;
 
 // Host this document with <iframe sandbox="allow-scripts" srcdoc="…">.
+const runtime = runtimeFor(false);
+const previewRuntime = runtimeFor(true);
 const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; style-src 'unsafe-inline'; script-src 'sha256-bMnUqegXfdM6tuYaKs6ZAn7LfKqpXR5pZhKx/qgWXXg='";
 const style = `
 *{box-sizing:border-box}
@@ -346,13 +348,19 @@ const composer = `<details><summary class="action" data-primary>Add an entry</su
 <label>Entry title<input id="new-entry" maxlength="120" autocomplete="off"></label><button type="button" id="add">Add to list</button></div>
 <small>Entries and shortlist selections stay in this preview session.</small></details>`;
 
-export function compileArtifact(plan, {previewPage = 'home'} = {}) {
+export function compileArtifact(plan, {previewPage = 'home', previewChannel = ''} = {}) {
   const { title, kind, accent, profile } = plan;
   const direction = plan.siteHomeDirection || plan.direction;
   const multiPage = siteRoutes(plan).length > 1;
   const activePage = requestedPage(plan,previewPage);
+  const bridge = multiPage && /^[a-f0-9-]{36}:[0-9]+:(home|details|resources|contact)$/i.test(previewChannel);
+  const documentRuntime = bridge ? previewRuntime : runtime;
+  const documentPolicy = bridge
+    ? policy.replace('bMnUqegXfdM6tuYaKs6ZAn7LfKqpXR5pZhKx/qgWXXg=','RDPL8h+mV/d03JVAXp8onvgOdOYUawMdcIqu8u822CQ=')
+    : policy;
   const homeAttrs = multiPage ? ' id="site-home" class="site-route"' : '';
-  const bodyAttrs = multiPage ? ' data-site-page="' + activePage + '"' : '';
+  const bodyAttrs = multiPage ? ' data-site-page="' + activePage + '"' +
+    (bridge ? ' data-iris-preview-channel="' + previewChannel + '"' : '') : '';
   if (!directions.includes(direction) || !['app','landing'].includes(kind) ||
       !Object.hasOwn(profiles,profile) || typeof accent !== 'string' || !/^#[0-9a-f]{6}$/i.test(accent) ||
       !clean(title,100)) throw new TypeError('Invalid artifact plan.');
@@ -381,7 +389,7 @@ export function compileArtifact(plan, {previewPage = 'home'} = {}) {
   const action = app ? composer : eligibility ? application : `<a data-primary class="action" href="#collection">${escape(content.section)} ↓</a>`;
   const controls = app ? `<div class="tools">${plan.search ? '<label>Search entries<input id="search" type="search"></label>' : ''}${plan.filter ? '<label><input type="checkbox" id="only-saved"> Shortlisted only</label>' : ''}<output id="result" aria-live="polite"></output></div>` : '';
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${documentPolicy}"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escape(title)}</title><style>:root{--accent:${accent};--on-accent:${readableInk(accent)}${colors}}${style}${design ? compositionCSS : ''}${multiPage ? siteCSS : ''}</style></head>
 <body class="${direction}${has('display') ? ' display' : ''}${has('reveal') ? ' reveal' : ''}"${layout}${bodyAttrs}>${siteNavigation(plan)}<main${homeAttrs}>
 <header><span>${content.label}</span>${!navigation && has('contents') ? `<a href="#collection">${escape(content.section)} ↓</a>` : ''}</header>
@@ -391,7 +399,7 @@ ${lead}<p>${escape(plan.intro || content.intro)}</p>${eligibility ? '<p class="e
 ${direction === 'editorial' && !app && !navigation ? `<nav class="contents" aria-label="${escape(content.section)}">${content.entries.map(([name],i) => `<a href="#entry-${i}">${escape(name)}</a>`).join('')}</nav>` : ''}${motif}</section>
 <section id="collection" tabindex="-1" aria-labelledby="section-title"><div class="band"><h2 id="section-title">${escape(content.section)}</h2>${app ? '<small>Session notebook</small>' : ''}</div>
 ${controls}<ol id="entries">${content.entries.map(([name,note],i) => entry(name,note,app,!i && has('preview'),i)).join('')}</ol>
-${app ? `<template id="entry-template">${entry('', 'Added in this session.', true, false)}</template>` : ''}</section></div></main>${subpages}<script>${runtime}</script></body></html>`;
+${app ? `<template id="entry-template">${entry('', 'Added in this session.', true, false)}</template>` : ''}</section></div></main>${subpages}<script>${documentRuntime}</script></body></html>`;
 }
 
 export function verifyArtifact(html, plan) {

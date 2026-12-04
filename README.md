@@ -199,15 +199,18 @@ The original responsive poster adapter, its plugin manifest and its shared-canva
 
 ## Run locally
 
-Use Node 24.22.1 or later and Wasp 0.26.1 for the studio with its SQLite project archive. On this machine the dependencies and archive database are installed. From this directory run:
+Use Node 24 for the local app. The optional Wasp archive requires Node 24.22.1 or later. From a fresh checkout:
 
 ```sh
+npm ci
 npm start
 ```
 
-For a fresh checkout, run `npm ci` and follow the initial database setup in [the Wasp archive runbook](wasp-studio/README.md). The launcher builds the studio and starts or reuses the local services. The archive API runs on port 3002 and its browser on 3003.
+Open **http://localhost:4739/** for the editable-board app or **http://localhost:4739/studio/** for Browser Studio. Local design generation and exports do not need Wasp or API keys. Use the private session link printed by the server for optional authenticated features; keep its key private.
 
-Open **http://localhost:4739/studio/**. For server-backed features, use the private studio link printed by the server. The fragment contains a temporary session key. The Iris browser remains at **http://localhost:4739/** and the Figma development plugin still loads from `manifest.json`.
+Figma Desktop imports the checked-in `manifest.json`. Run `npm run build` explicitly to refresh the plugin/browser editable-board assets after changing their source. Original Figma mode works without a local service; linked browser and provider workflows have their own prerequisites.
+
+The SQLite project archive is optional and uses Wasp 0.26.1. See [the archive runbook](wasp-studio/README.md) for setup and [the operability checklist](docs/OPERABILITY.md) for separate application, browser, Figma, and live-provider checks.
 
 ## Try the reference-to-build flow
 
